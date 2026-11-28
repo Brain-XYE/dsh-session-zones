@@ -1,0 +1,726 @@
+const NS = 'dsh-session-zones'
+const ROUTE = '/api/dsh-session-zones/state'
+const CACHE_KEY = 'dsh.session-zones.cache.v1'
+const VIEW_KEY = 'dsh.session-zones.view.v1'
+// Pre-1.0 development builds used these keys; they are read once so an upgrade
+// keeps the cached tree and the collapsed layout, then written under the new
+// names only.
+const LEGACY_CACHE_KEY = 'dsh.session-groups.cache.v1'
+const LEGACY_VIEW_KEY = 'dsh.session-groups.view.v1'
+
+const inject = ['slots', 'sessions', 'workspaces', 'locale', 'remote', 'uiWorkspace', 'contextMenus']
+
+const zh = {
+  'footer.label': '分区',
+  'footer.native': '原生',
+  'footer.toNative': '切换到原生侧栏',
+  'footer.toGroups': '切换到分区侧栏',
+  'browser.title': '工作区',
+  'browser.addWorkspace': '添加工作区',
+  'browser.collapseAll': '全部折叠',
+  'browser.expandAll': '全部展开',
+  'browser.showArchived': '显示已归档',
+  'browser.hideArchived': '隐藏已归档',
+  'browser.newSession': '新建会话',
+  'browser.newSessionInGroup': '在此分区新建对话',
+  'browser.workspaceMenu': '工作区操作',
+  'browser.rail': '展开侧栏',
+  'workspace.newGroup': '新建顶层分区',
+  'workspace.newSession': '在此工作区新建对话',
+  'workspace.add': '新建分区或对话',
+  'panel.search': '搜索会话或分区…',
+  'panel.import': '导入',
+  'panel.export': '导出',
+  'panel.saved': '已同步',
+  'panel.saving': '保存中…',
+  'panel.offline': '未同步（本地缓存）',
+  'panel.loading': '加载中…',
+  'panel.empty': '还没有会话',
+  'panel.temp': '临时区',
+  'panel.archived': '已归档',
+  'group.newChild': '新建子分区',
+  'group.add': '新建分区或对话',
+  'group.pin': '置顶分区',
+  'group.unpin': '取消置顶',
+  'group.rename': '重命名分区',
+  'group.delete': '删除分区',
+  'session.move': '移到分区…',
+  'session.unassign': '移出分区',
+  'session.more': '更多操作',
+  'dialog.newGroup': '新建分区',
+  'dialog.newSubgroup': '新建子分区',
+  'dialog.renameGroup': '重命名分区',
+  'dialog.deleteGroup': '删除分区',
+  'dialog.move': '移到分区',
+  'dialog.deleteGroupText': '“{name}” 及其子分区会被删除；分区内的会话统一移到临时区，不会被删除。',
+  'action.create': '创建',
+  'action.rename': '重命名',
+  'action.delete': '删除',
+  'action.cancel': '取消',
+  'toast.conflict': '分区数据已在别处更新，已刷新',
+  'toast.imported': '已导入分区数据',
+  'toast.invalidImport': '导入文件格式不正确',
+  'toast.nameEmpty': '名称不能为空',
+  'toast.nameConflict': '同级已有同名分区',
+  'toast.actionFailed': '操作失败',
+  'toast.openFailed': '无法打开会话',
+  'toast.archivedNotOpenable': '已归档会话不能打开，请先在原生菜单中取消归档',
+  'hover.running': '运行中',
+  'hover.pending': '等待你的操作',
+  'hover.unread': '已完成（未读）',
+  'hover.idle': '空闲',
+  'hover.archived': '已归档',
+}
+
+const en = {
+  'footer.label': 'Zones',
+  'footer.native': 'Native',
+  'footer.toNative': 'Switch to the native sidebar',
+  'footer.toGroups': 'Switch to the zones sidebar',
+  'browser.title': 'Workspaces',
+  'browser.addWorkspace': 'Add workspace',
+  'browser.collapseAll': 'Collapse all',
+  'browser.expandAll': 'Expand all',
+  'browser.showArchived': 'Show archived',
+  'browser.hideArchived': 'Hide archived',
+  'browser.newSession': 'New session',
+  'browser.newSessionInGroup': 'New session in this zone',
+  'browser.workspaceMenu': 'Workspace actions',
+  'browser.rail': 'Expand sidebar',
+  'workspace.newGroup': 'New top-level zone',
+  'workspace.newSession': 'New session in this workspace',
+  'workspace.add': 'New zone or session',
+  'panel.search': 'Search sessions or zones…',
+  'panel.import': 'Import',
+  'panel.export': 'Export',
+  'panel.saved': 'Synced',
+  'panel.saving': 'Saving…',
+  'panel.offline': 'Not synced (local cache)',
+  'panel.loading': 'Loading…',
+  'panel.empty': 'No sessions yet',
+  'panel.temp': 'Loose',
+  'panel.archived': 'Archived',
+  'group.newChild': 'New nested zone',
+  'group.add': 'New zone or session',
+  'group.pin': 'Pin zone',
+  'group.unpin': 'Unpin zone',
+  'group.rename': 'Rename zone',
+  'group.delete': 'Delete zone',
+  'session.move': 'Move to zone…',
+  'session.unassign': 'Remove from zone',
+  'session.more': 'More actions',
+  'dialog.newGroup': 'New zone',
+  'dialog.newSubgroup': 'New nested zone',
+  'dialog.renameGroup': 'Rename zone',
+  'dialog.deleteGroup': 'Delete zone',
+  'dialog.move': 'Move to zone',
+  'dialog.deleteGroupText': '“{name}” and its nested zones will be deleted; their sessions move to Loose and are never deleted.',
+  'action.create': 'Create',
+  'action.rename': 'Rename',
+  'action.delete': 'Delete',
+  'action.cancel': 'Cancel',
+  'toast.conflict': 'Zones changed elsewhere; refreshed',
+  'toast.imported': 'Zone data imported',
+  'toast.invalidImport': 'The imported file is not valid zone data',
+  'toast.nameEmpty': 'Name must not be empty',
+  'toast.nameConflict': 'A sibling zone already uses that name',
+  'toast.actionFailed': 'Action failed',
+  'toast.openFailed': 'Could not open the session',
+  'toast.archivedNotOpenable': 'Archived sessions cannot be opened; unarchive it from the native menu first',
+  'hover.running': 'Running',
+  'hover.pending': 'Waiting for you',
+  'hover.unread': 'Finished (unread)',
+  'hover.idle': 'Idle',
+  'hover.archived': 'Archived',
+}
+
+const CSS = `
+[data-dsz-entry]{display:flex;align-items:center;min-width:0}
+.dsz-entry-btn{display:flex;align-items:center;gap:6px;height:28px;max-width:100%;padding:0 8px;border:0;border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px;white-space:nowrap}
+.dsz-entry-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dsz-entry-btn.is-open{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-state-business-primary)}
+.dsz-entry-btn svg{flex:none}
+.dsz-sync{width:7px;height:7px;border-radius:50%;flex:none;background:var(--dsw-alias-state-success-primary,#2e9e5b)}
+.dsz-sync.is-saving{background:var(--dsw-alias-state-warning-primary,#d9a441)}
+.dsz-sync.is-error{background:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-search{display:flex;align-items:center;gap:6px;flex:none;height:30px;margin:0 10px 8px;padding:0 8px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);color:var(--dsw-alias-label-secondary)}
+.dsz-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
+.dsz-group,.dsz-session{display:flex;align-items:center;gap:6px;height:30px;border-radius:var(--dsw-radius-sm);cursor:pointer;user-select:none;white-space:nowrap}
+.dsz-group{font-weight:600}
+.dsz-group:hover,.dsz-session:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-session.is-current{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-interactive-bg-hover))}
+.dsz-name,.dsz-session-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dsz-session-title{font-weight:400;font-size:12.5px;color:var(--dsw-alias-label-primary)}
+.dsz-count{flex:none;min-width:18px;text-align:right;font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.dsz-time{flex:none;font-size:10.5px;color:var(--dsw-alias-label-caption)}
+.dsz-resting{display:inline-flex;align-items:center;gap:6px;flex:none}
+.dsz-session.is-archived{opacity:.72}
+@media (hover:hover){
+  .dsz-session:hover .dsz-resting{display:none}
+}
+/* Touch devices have no hover, so the action strip stays visible and the
+   resting strip yields to it. */
+@media (hover:none){
+  .dsz-group .dsz-actions,.dsz-session .dsz-actions{display:flex}
+  .dsz-session .dsz-resting{display:none}
+}
+.dsz-dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--dsw-alias-label-tertiary)}
+.dsz-dot.is-running{background:var(--dsw-alias-state-business-primary,#247bbf)}
+.dsz-dot.is-pending{background:var(--dsw-alias-state-warning-primary,#d9a441)}
+.dsz-dot.is-done{background:var(--dsw-alias-state-success-primary,#2e9e5b)}
+.dsz-actions{display:none;align-items:center;gap:1px;margin-left:auto}
+.dsz-group:hover .dsz-actions,.dsz-session:hover .dsz-actions{display:flex}
+.dsz-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.dsz-icon-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dsz-icon-btn.is-danger:hover{color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-icon-btn.is-active{color:var(--dsw-alias-state-business-primary,#247bbf)}
+.dsz-chevron{flex:none;transition:transform .12s ease}
+.dsz-chevron.is-open{transform:rotate(90deg)}
+.dsz-empty{padding:18px 10px;text-align:center;color:var(--dsw-alias-label-tertiary);font-size:12px}
+.dsz-dialog-mask{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.28)}
+.dsz-dialog{display:flex;flex-direction:column;gap:10px;width:100%;max-width:330px;padding:14px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-sidebar-fill);box-shadow:0 14px 36px rgba(0,0,0,.26)}
+.dsz-dialog-title{font-weight:600;font-size:13px}
+.dsz-dialog-text{margin:0;color:var(--dsw-alias-label-secondary);font-size:12.5px;line-height:1.55}
+.dsz-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.dsz-text-input{width:100%;box-sizing:border-box;height:32px;padding:0 8px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);outline:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
+.dsz-text-input:focus{border-color:var(--dsw-alias-state-business-primary,#247bbf);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary,#247bbf)}
+.dsz-btn{height:30px;padding:0 12px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;font:inherit;font-size:12.5px}
+.dsz-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-btn.is-primary{border-color:transparent;background:var(--dsw-alias-state-business-primary,#247bbf);color:#fff}
+.dsz-btn.is-danger{color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-field-error{color:var(--dsw-alias-state-error-primary,#d9534f);font-size:11.5px}
+.dsz-move-list{max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:1px;padding:2px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md)}
+.dsz-move-row{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;font:inherit;font-size:12.5px;text-align:left}
+.dsz-move-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-move-row.is-current{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-interactive-bg-hover))}
+.dsz-menu{position:fixed;z-index:70;min-width:190px;padding:4px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:var(--dsw-specific-sidebar-fill);box-shadow:0 10px 28px rgba(0,0,0,.24)}
+.dsz-menu-item{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 8px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;font:inherit;font-size:12.5px;text-align:left}
+.dsz-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-menu-item.is-danger{color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-menu-sep{height:1px;margin:4px 6px;background:var(--dsw-alias-border-l4)}
+.dsz-toast{position:absolute;left:10px;right:10px;bottom:10px;z-index:8;padding:8px 10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-label-primary,#222);color:var(--dsw-specific-sidebar-fill,#fff);font-size:12px;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+.dsz-browser{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;max-height:100cqh;box-sizing:border-box;color:var(--dsw-alias-label-primary);font-size:13px}
+.dsz-bhead{display:flex;align-items:center;gap:4px;flex:none;height:36px;padding:0 2px 0 4px}
+.dsz-btitle{flex:1;min-width:0;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsz-bscroll{flex:1;min-height:0;overflow:auto;padding:0 2px 8px}
+.dsz-wsnode{display:flex;flex-direction:column}
+.dsz-wsrow{display:flex;align-items:center;gap:6px;height:30px;padding:0 4px;border-radius:var(--dsw-radius-sm);cursor:pointer;user-select:none;font-weight:600;white-space:nowrap}
+.dsz-wsrow:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-wsname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dsz-menu-slot{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.dsz-pin-mark{flex:none;color:var(--dsw-alias-label-tertiary)}
+.dsz-leading-seat{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}
+.dsz-trailing{display:inline-flex;align-items:center;gap:2px;flex:none}
+.dsz-seat-actions{display:inline-flex;align-items:center;gap:2px;flex:none}
+.dsz-hovercard{position:fixed;z-index:75;display:flex;flex-direction:column;gap:6px;box-sizing:border-box;padding:10px 12px;border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-hovercard-fill,rgba(32,32,34,.97));border:0.5px solid var(--dsw-alias-border-l4);box-shadow:0 12px 30px rgba(0,0,0,.28);color:var(--dsw-alias-hovercard-label-primary,#f2f2f2);font-size:12px;line-height:1.5;pointer-events:none}
+.dsz-hover-title{font-size:13.5px;font-weight:600;overflow-wrap:break-word;color:var(--dsw-alias-hovercard-label-primary,#f2f2f2)}
+.dsz-hover-path{font-size:11.5px;word-break:break-all;color:var(--dsw-alias-hovercard-label-secondary,rgba(242,242,242,.72))}
+.dsz-hover-time{font-size:11.5px;color:var(--dsw-alias-hovercard-label-secondary,rgba(242,242,242,.72))}
+.dsz-hover-seats{display:flex;flex-direction:column;gap:2px;color:var(--dsw-alias-hovercard-label-secondary,rgba(242,242,242,.72))}
+.dsz-hover-status{font-size:11.5px;color:var(--dsw-alias-hovercard-label-tertiary,rgba(242,242,242,.6))}
+.dsz-rail{display:flex;align-items:center;justify-content:center;height:100%}
+.dsz-toast.is-inline{position:absolute;left:8px;right:8px;bottom:8px}
+`
+
+function apply(ctx) {
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'session-zones: dictionaries')
+  installStyles(ctx)
+  const mode = createModeStore()
+  const bridge = {
+    active: false,
+    state: null,
+    move: null,
+    openMove: null,
+    newGroup: null,
+    newSession: null,
+  }
+  const Browser = makeBrowser(ctx, bridge)
+  let disposeBrowser = null
+
+  const syncBrowser = () => {
+    const groupMode = mode.getSnapshot() === 'group'
+    if (groupMode && disposeBrowser === null) {
+      try {
+        disposeBrowser = ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register({
+          name: 'sidebar.workspaces',
+          id: 'session-zones-browser',
+          priority: -100,
+          locale: NS,
+        }, Browser))
+      } catch (error) {
+        console.warn('[session-zones] cannot mount inline browser:', error)
+      }
+    } else if (!groupMode && disposeBrowser !== null) {
+      const dispose = disposeBrowser
+      disposeBrowser = null
+      try { dispose() } catch (error) { console.warn('[session-zones] cannot unmount inline browser:', error) }
+    }
+  }
+
+  ctx.effect(() => {
+    syncBrowser()
+    const unsubscribe = mode.subscribe(syncBrowser)
+    return () => {
+      unsubscribe()
+      if (disposeBrowser !== null) {
+        const dispose = disposeBrowser
+        disposeBrowser = null
+        try { dispose() } catch (error) { console.warn('[session-zones] cannot unmount inline browser:', error) }
+      }
+    }
+  }, 'session-zones: inline browser mode')
+
+  const t = (() => {
+    try { return ctx.locale.bind(NS) } catch { return key => (zh[key] ?? key) }
+  })()
+  ctx.effect(() => {
+    try {
+      return ctx.contextMenus.register({
+        id: 'session-zones.move-menu',
+        target: 'session',
+        order: 550,
+        resolve: (target) => {
+      if (!bridge.active || bridge.state === null) return []
+      const actions = []
+      const assigned = bridge.state.assignments[target.sessionId]
+      if (assigned !== undefined) {
+        actions.push({
+          id: 'session-zones.unassign',
+          label: t('session.unassign'),
+          separatorBefore: true,
+          run: () => { if (typeof bridge.move === 'function') bridge.move(target.sessionId, null) },
+        })
+      }
+      actions.push({
+        id: 'session-zones.move',
+        label: t('session.move'),
+        separatorBefore: assigned === undefined,
+        run: () => {
+          if (typeof bridge.openMove === 'function') bridge.openMove(target.sessionId, target.displayTitle)
+        },
+      })
+      return actions
+        },
+      })
+    } catch (error) {
+      console.warn('[session-zones] cannot register move menu:', error)
+      return () => {}
+    }
+  }, 'session-zones: move menu contribution')
+
+  ctx.effect(() => {
+    try {
+      return ctx.contextMenus.register({
+        id: 'session-zones.workspace-menu',
+        target: 'workspace',
+        order: 550,
+        resolve: (workspace) => {
+          if (!bridge.active || workspace === null || workspace === undefined) return []
+          return [
+            {
+              id: 'session-zones.workspace-new-group',
+              label: t('workspace.newGroup'),
+              separatorBefore: true,
+              run: () => { if (typeof bridge.newGroup === 'function') bridge.newGroup(null) },
+            },
+            {
+              id: 'session-zones.workspace-new-session',
+              label: t('workspace.newSession'),
+              run: () => { if (typeof bridge.newSession === 'function') bridge.newSession(workspace.workspaceId) },
+            },
+          ]
+        },
+      })
+    } catch (error) {
+      console.warn('[session-zones] cannot register workspace menu:', error)
+      return () => {}
+    }
+  }, 'session-zones: workspace menu contribution')
+
+  const Entry = makeEntry(ctx, mode)
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+    name: 'sidebar.footer.action',
+    id: 'session-zones',
+    order: 120,
+    locale: NS,
+  }, Entry))
+}
+
+function installStyles(ctx) {
+  ctx.effect(() => {
+    if (document.querySelector('style[data-dsz-style]')) return () => {}
+    const element = document.createElement('style')
+    element.setAttribute('data-dsz-style', '')
+    element.textContent = CSS
+    document.head.appendChild(element)
+    return () => { element.remove() }
+  }, 'session-zones: styles')
+}
+
+function translator(t) {
+  return (key, params) => {
+    let text = typeof t === 'function' ? t(key, params) : (zh[key] ?? key)
+    if (text === undefined || text === null) text = zh[key] ?? key
+    if (params && typeof text === 'string') {
+      for (const [name, value] of Object.entries(params)) text = text.split('{' + name + '}').join(String(value))
+    }
+    return text
+  }
+}
+
+function makeEntry(ctx, mode) {
+  return function SessionGroupsEntry({ wide, t }) {
+    const current = useSyncExternalStore(mode.subscribe, mode.getSnapshot)
+    const groupMode = current === 'group'
+    const tt = useMemo(() => translator(t), [t])
+    const label = groupMode ? tt('footer.native') : tt('footer.label')
+    const title = groupMode ? tt('footer.toNative') : tt('footer.toGroups')
+
+    return h('div', { className: 'dsz-entry', 'data-dsz-entry': '' },
+      h('button', {
+        type: 'button',
+        className: 'dsz-entry-btn' + (groupMode ? ' is-open' : ''),
+        title,
+        'aria-label': title,
+        'aria-pressed': groupMode,
+        onClick: () => mode.set(groupMode ? 'native' : 'group'),
+      }, h(IconTree, { size: 16 }), wide ? h('span', null, label) : null),
+    )
+  }
+}
+
+function createModeStore() {
+  // Startup always enters the grouped sidebar. The footer switch only changes
+  // the current page session; a reload starts grouped again.
+  let mode = 'group'
+  const listeners = new Set()
+  return {
+    getSnapshot: () => mode,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    set: (next) => {
+      const normalized = next === 'group' ? 'group' : 'native'
+      if (normalized === mode) return
+      mode = normalized
+      const view = loadView()
+      saveView({ ...view, mode })
+      for (const listener of [...listeners]) {
+        try { listener() } catch (error) { console.warn('[session-zones] mode listener failed:', error) }
+      }
+    },
+  }
+}
+
+function NameDialog({ tt, title, initial, submitLabel, validate, onSubmit, onCancel }) {
+  const [value, setValue] = useState(initial ?? '')
+  const [error, setError] = useState('')
+  const submit = () => {
+    const message = validate(value)
+    if (message) { setError(message); return }
+    onSubmit(normalizeName(value))
+  }
+  return h(DialogShell, { title, onCancel },
+    h('input', {
+      className: 'dsz-text-input',
+      autoFocus: true,
+      value,
+      onChange: event => { setValue(event.target.value); setError('') },
+      onKeyDown: event => {
+        if (event.key === 'Enter') submit()
+        if (event.key === 'Escape') onCancel()
+      },
+    }),
+    error ? h('div', { className: 'dsz-field-error' }, error) : null,
+    h('div', { className: 'dsz-dialog-actions' },
+      h('button', { type: 'button', className: 'dsz-btn', onClick: onCancel }, tt('action.cancel')),
+      h('button', { type: 'button', className: 'dsz-btn is-primary', onClick: submit }, submitLabel),
+    ),
+  )
+}
+
+function ConfirmDialog({ tt, title, message, confirmLabel, danger, onConfirm, onCancel }) {
+  return h(DialogShell, { title, onCancel },
+    h('p', { className: 'dsz-dialog-text' }, message),
+    h('div', { className: 'dsz-dialog-actions' },
+      h('button', { type: 'button', className: 'dsz-btn', onClick: onCancel }, tt('action.cancel')),
+      h('button', {
+        type: 'button',
+        className: 'dsz-btn ' + (danger ? 'is-danger' : 'is-primary'),
+        onClick: onConfirm,
+      }, confirmLabel),
+    ),
+  )
+}
+
+function MoveDialog({ tt, forest, currentGroupId, onPick, onCancel }) {
+  const flat = useMemo(() => flattenForest(forest), [forest])
+  return h(DialogShell, { title: tt('dialog.move'), onCancel },
+    h('div', { className: 'dsz-move-list' },
+      h('button', {
+        type: 'button',
+        className: 'dsz-move-row' + (currentGroupId === null ? ' is-current' : ''),
+        onClick: () => onPick(null),
+      }, tt('panel.temp')),
+      flat.map(item => h('button', {
+        key: item.id,
+        type: 'button',
+        className: 'dsz-move-row' + (currentGroupId === item.id ? ' is-current' : ''),
+        style: { paddingLeft: (8 + item.depth * 14) + 'px' },
+        onClick: () => onPick(item.id),
+      }, item.name)),
+    ),
+    h('div', { className: 'dsz-dialog-actions' },
+      h('button', { type: 'button', className: 'dsz-btn', onClick: onCancel }, tt('action.cancel')),
+    ),
+  )
+}
+
+function DialogShell({ title, children, onCancel }) {
+  return h('div', {
+    className: 'dsz-dialog-mask',
+    onMouseDown: event => { if (event.target === event.currentTarget) onCancel() },
+  },
+    h('div', { className: 'dsz-dialog', role: 'dialog', 'aria-modal': true, 'aria-label': title },
+      h('div', { className: 'dsz-dialog-title' }, title),
+      children,
+    ),
+  )
+}
+
+function RowMenu({ x, y, items, onClose }) {
+  useEffect(() => {
+    const onDown = (event) => {
+      if (event.target.closest?.('[data-dsz-menu]')) return
+      onClose()
+    }
+    const onKey = (event) => { if (event.key === 'Escape') onClose() }
+    const timer = setTimeout(() => document.addEventListener('mousedown', onDown), 0)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+
+  const left = Math.max(8, Math.min(x, window.innerWidth - 210))
+  const top = Math.max(8, Math.min(y, window.innerHeight - items.length * 31 - 16))
+  return h('div', {
+    className: 'dsz-menu',
+    'data-dsz-menu': '',
+    style: { left: left + 'px', top: top + 'px' },
+  }, items.map((item, index) => item.separator
+    ? h('div', { key: 'sep' + index, className: 'dsz-menu-sep' })
+    : h('button', {
+      key: item.label + index,
+      type: 'button',
+      className: 'dsz-menu-item',
+      onClick: () => { onClose(); item.onSelect() },
+    }, item.label)))
+}
+
+function IconButton({ label, icon, onClick, danger, active }) {
+  return h('button', {
+    type: 'button',
+    className: 'dsz-icon-btn' + (danger ? ' is-danger' : '') + (active ? ' is-active' : ''),
+    title: label,
+    'aria-label': label,
+    onClick: (event) => { event.stopPropagation(); onClick(event) },
+  }, icon)
+}
+
+function buildCatalog(wsSnap, sessSnap) {
+  const archived = new Set(wsSnap.archivedSessionIds ?? [])
+  const pinned = new Map((wsSnap.pinnedSessionIds ?? []).map((id, index) => [id, index]))
+  const ids = new Set()
+  for (const workspace of wsSnap.items ?? []) {
+    for (const sessionId of workspace.sessionIds) ids.add(sessionId)
+  }
+  for (const sessionId of archived) ids.add(sessionId)
+  const rows = []
+  for (const sessionId of ids) {
+    const row = sessSnap.byId[sessionId]
+    if (!row || row.origin === 'subagent') continue
+    const current = (row.retainedBy?.mainView ?? 0) > 0
+    if (row.blank && !current) continue
+    rows.push({
+      id: sessionId,
+      title: row.displayTitle || row.title || sessionId,
+      cwd: typeof row.cwd === 'string' ? row.cwd : '',
+      updatedAt: row.updatedAt ?? 0,
+      running: row.running === true,
+      archived: archived.has(sessionId),
+      pinned: pinned.has(sessionId),
+      pinnedRank: pinned.get(sessionId) ?? Number.POSITIVE_INFINITY,
+      current,
+      blank: row.blank === true,
+    })
+  }
+  return rows
+}
+
+function sortRows(rows) {
+  rows.sort((left, right) => {
+    if (left.pinnedRank !== right.pinnedRank) return left.pinnedRank - right.pinnedRank
+    if (left.updatedAt !== right.updatedAt) return right.updatedAt - left.updatedAt
+    return left.title.localeCompare(right.title, 'zh')
+  })
+  return rows
+}
+
+function flattenForest(forest) {
+  const flat = []
+  const walk = (node, depth) => {
+    flat.push({ id: node.group.id, name: node.group.name, depth })
+    for (const child of node.children) walk(child, depth + 1)
+  }
+  for (const root of forest) walk(root, 0)
+  return flat
+}
+
+function relativeTime(timestamp) {
+  if (!timestamp) return ''
+  const delta = Date.now() - timestamp
+  if (delta < 60_000) return 'now'
+  if (delta < 3_600_000) return Math.floor(delta / 60_000) + 'm'
+  if (delta < 86_400_000) return Math.floor(delta / 3_600_000) + 'h'
+  if (delta < 2_592_000_000) return Math.floor(delta / 86_400_000) + 'd'
+  return new Date(timestamp).toLocaleDateString()
+}
+
+const LEGACY_KEYS = {
+  [CACHE_KEY]: LEGACY_CACHE_KEY,
+  [VIEW_KEY]: LEGACY_VIEW_KEY,
+}
+
+function readStorage(key) {
+  const candidates = LEGACY_KEYS[key] === undefined ? [key] : [key, LEGACY_KEYS[key]]
+  for (const candidate of candidates) {
+    try {
+      const raw = localStorage.getItem(candidate)
+      if (raw !== null) return JSON.parse(raw)
+    } catch {
+      // Fall through to the next candidate; unreadable storage means no cache.
+    }
+  }
+  return null
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Storage may be unavailable or full; the Host file is authoritative.
+  }
+}
+
+function loadView() {
+  const raw = readStorage(VIEW_KEY)
+  const view = raw && typeof raw === 'object' ? raw : {}
+  return {
+    collapsed: view.collapsed && typeof view.collapsed === 'object' ? view.collapsed : {},
+    pinned: view.pinned === true,
+    mode: view.mode === 'group' ? 'group' : 'native',
+    showArchived: view.showArchived === true,
+  }
+}
+
+function saveView(view) {
+  writeStorage(VIEW_KEY, {
+    collapsed: view.collapsed ?? {},
+    pinned: view.pinned === true,
+    mode: view.mode === 'group' ? 'group' : 'native',
+    showArchived: view.showArchived === true,
+  })
+}
+
+function loadCache() {
+  const raw = readStorage(CACHE_KEY)
+  if (!raw) return null
+  const checked = validateState(raw)
+  return checked.ok ? checked.state : null
+}
+
+function saveCache(state) {
+  writeStorage(CACHE_KEY, {
+    version: 1,
+    revision: state.revision ?? 0,
+    groups: state.groups,
+    assignments: state.assignments,
+    pinnedGroupIds: state.pinnedGroupIds ?? [],
+    updatedAt: state.updatedAt ?? 0,
+  })
+}
+
+function svg(paths, size, className) {
+  return h('svg', {
+    viewBox: '0 0 24 24',
+    width: size || 16,
+    height: size || 16,
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.7,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    className,
+    'aria-hidden': true,
+  }, paths.map((path, index) => h('path', { key: index, d: path })))
+}
+
+function IconTree(props) {
+  return svg(['M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z', 'M9 13h6'], props.size, props.className)
+}
+
+function IconFolder(props) {
+  return svg(['M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z'], props.size, props.className)
+}
+
+function IconFolderPlus(props) {
+  return svg(['M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z', 'M12 10v6', 'M9 13h6'], props.size, props.className)
+}
+
+function IconChevron(props) {
+  return svg(['m9 6 6 6-6 6'], props.size, props.className)
+}
+
+function IconChevronDown(props) {
+  return svg(['m6 9 6 6 6-6'], props.size, props.className)
+}
+
+function IconPlus(props) {
+  return svg(['M12 5v14', 'M5 12h14'], props.size, props.className)
+}
+
+function IconEdit(props) {
+  return svg(['M4 20h4l10-10-4-4L4 16Z', 'm14 6 4 4'], props.size, props.className)
+}
+
+function IconTrash(props) {
+  return svg(['M4 7h16', 'M10 11v6', 'M14 11v6', 'M6 7l1 13h10l1-13', 'M9 7V4h6v3'], props.size, props.className)
+}
+
+function IconMore(props) {
+  return svg(['M6 12h.01', 'M12 12h.01', 'M18 12h.01'], props.size, props.className)
+}
+
+function IconArchive(props) {
+  return svg(['M4 7h16v3H4z', 'M6 10v9h12v-9', 'M10 14h4'], props.size, props.className)
+}
+
+function IconPin(props) {
+  return svg(['M9 4h6l-1 6 3 2v2H7v-2l3-2z', 'M12 14v6'], props.size, props.className)
+}
+
+function IconSearch(props) {
+  return svg(['M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z', 'm16 16 4 4'], props.size, props.className)
+}
+
+function IconDownload(props) {
+  return svg(['M12 4v10', 'm8 10 4 4 4-4', 'M5 19h14'], props.size, props.className)
+}
+
+function IconUpload(props) {
+  return svg(['M12 20V10', 'm8 14 4-4 4 4', 'M5 5h14'], props.size, props.className)
+}

@@ -1,0 +1,70 @@
+{
+  "name": "dsh-session-zones",
+  "version": "1.0.0",
+  "description": "Nestable session zones for the DeepSeek Harness sidebar: explicit groups, pins, native-compatible rows, and one-click fallback to the official browser.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "sidebar",
+    "session-management",
+    "session-groups",
+    "session-zones"
+  ],
+  "license": "MIT",
+  "author": "Brain-XYE",
+  "homepage": "https://github.com/Brain-XYE/dsh-session-zones#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Brain-XYE/dsh-session-zones.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Brain-XYE/dsh-session-zones/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "locale",
+    "docs",
+    "assets",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "icon": "./icon.svg",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "check": "node --check lib/index.js && node --check lib/client.js",
+    "test": "node test/pure.test.mjs && node test/host.test.mjs",
+    "smoke": "node scripts/smoke-load.mjs && node scripts/render-smoke.mjs",
+    "verify": "npm run build && npm run check && npm run test && npm run smoke"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-context-menu"
+      ]
+    }
+  }
+}

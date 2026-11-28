@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 430" width="880" height="430" role="img" aria-label="Sidebar structure: workspace rows keep the native menu, zones nest to any depth, Loose collects unassigned sessions, and session rows keep the official seats.">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2477b8"/>
+    </marker>
+    <style>
+      .bg { fill: #f8fafc; }
+      .card { fill: #ffffff; stroke: #d7dee8; stroke-width: 1; }
+      .rowhit { fill: #e8f2fb; }
+      .label { font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .muted { font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #64748b; }
+      .note { font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #1e3a5f; }
+      .link { stroke: #2477b8; stroke-width: 1.4; fill: none; }
+      .dot { fill: #94a3b8; }
+      .chip { fill: #eef2f7; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="880" height="430" rx="16"/>
+  <rect class="card" x="40" y="40" width="320" height="350" rx="12"/>
+
+  <!-- sidebar header -->
+  <text class="label" x="60" y="72" font-size="13" font-weight="600">Workspaces</text>
+  <rect class="chip" x="286" y="58" width="22" height="20" rx="6"/>
+  <rect class="chip" x="314" y="58" width="22" height="20" rx="6"/>
+
+  <!-- workspace row -->
+  <rect class="rowhit" x="48" y="84" width="304" height="26" rx="6"/>
+  <text class="label" x="60" y="102" font-size="12" font-weight="600">▾ dsh workspace</text>
+  <text class="muted" x="318" y="102" font-size="11">12</text>
+
+  <!-- zone rows -->
+  <text class="label" x="60" y="132" font-size="12" font-weight="600">▸ Coursework</text>
+  <text class="muted" x="318" y="132" font-size="11">4</text>
+
+  <text class="label" x="60" y="162" font-size="12" font-weight="600">▸ DSH ecosystem</text>
+  <text class="muted" x="318" y="162" font-size="11">6</text>
+
+  <!-- loose zone -->
+  <rect class="rowhit" x="48" y="174" width="304" height="26" rx="6" opacity="0.6"/>
+  <text class="label" x="60" y="192" font-size="12" font-weight="600">▾ Loose</text>
+  <text class="muted" x="318" y="192" font-size="11">3</text>
+
+  <!-- session rows -->
+  <rect class="rowhit" x="48" y="204" width="304" height="26" rx="6"/>
+  <circle class="dot" cx="66" cy="217" r="3"/>
+  <text class="label" x="78" y="221" font-size="11.5">CSAPP lab 3</text>
+  <text class="muted" x="286" y="221" font-size="10.5">2h</text>
+
+  <circle class="dot" cx="66" cy="243" r="3"/>
+  <text class="label" x="78" y="247" font-size="11.5">Weather broadcast</text>
+  <text class="muted" x="286" y="247" font-size="10.5">1d</text>
+
+  <circle class="dot" cx="66" cy="269" r="3"/>
+  <text class="label" x="78" y="273" font-size="11.5">Vue migration notes</text>
+  <text class="muted" x="286" y="273" font-size="10.5">3d</text>
+
+  <text class="muted" x="60" y="330" font-size="11">▸ Archived</text>
+
+  <!-- callouts -->
+  <path class="link" d="M400 100 L368 100" marker-end="url(#arrow)"/>
+  <text class="note" x="410" y="94" font-size="12" font-weight="600">Workspace row</text>
+  <text class="note" x="410" y="112" font-size="11.5">Native title, count, add menu and right-click menu.</text>
+
+  <path class="link" d="M400 150 L368 150" marker-end="url(#arrow)"/>
+  <text class="note" x="410" y="144" font-size="12" font-weight="600">Zones nest to any depth</text>
+  <text class="note" x="410" y="162" font-size="11.5">Explicit groups with their own pin, rename, delete and count.</text>
+
+  <path class="link" d="M400 200 L368 200" marker-end="url(#arrow)"/>
+  <text class="note" x="410" y="194" font-size="12" font-weight="600">Loose</text>
+  <text class="note" x="410" y="212" font-size="11.5">Every session without an assignment, always one drop away.</text>
+
+  <path class="link" d="M400 250 L368 250" marker-end="url(#arrow)"/>
+  <text class="note" x="410" y="244" font-size="12" font-weight="600">Session rows keep the official seats</text>
+  <text class="note" x="410" y="262" font-size="11.5">Status dot, relative time, trailing icons, cost badge, pin and archive.</text>
+
+  <text class="note" x="410" y="330" font-size="12" font-weight="600">One click back</text>
+  <text class="note" x="410" y="348" font-size="11.5">The footer button swaps the whole list for the official browser.</text>
+
+  <text class="muted" x="410" y="392" font-size="11">dsh-session-zones · structure diagram, not a screenshot</text>
+</svg>

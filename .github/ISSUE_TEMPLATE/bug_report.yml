@@ -1,0 +1,88 @@
+name: Bug report
+description: Something in the zones sidebar is wrong or broke the official sidebar.
+title: '[bug] '
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please fill in the environment fields: most
+        sidebar issues are version-specific.
+
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH Desktop version
+      description: Settings → About.
+      placeholder: 0.2.2-rc.5
+    validations:
+      required: true
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node version
+      description: '`node -v` from the machine running DSH.'
+      placeholder: v24.19.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: sidebar
+    attributes:
+      label: Does the official sidebar still work?
+      description: Use the footer button to switch to *Native*.
+      options:
+        - Yes, Native works and only the zones view is affected
+        - No, the sidebar is broken in both modes
+        - The whole app fails to start
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the sidebar
+        2. Create a nested zone
+        3. Drag a session into it
+        4. …
+    validations:
+      required: true
+
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output
+      description: '`Ctrl+Shift+I` → Console, filtered by `session-zones`. Paste any red entries.'
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: other-plugins
+    attributes:
+      label: Other sidebar plugins
+      description: Especially other bundles that fill `sidebar.workspaces` (for example `dsh-better-workspace`). Two cannot be active at once.
+      placeholder: dsh-cost-meter 1.9.x, dsh-all-usage 1.2.x, …
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I reloaded the page with Ctrl+Shift+R (or restarted Desktop) after installing or updating.
+          required: true
+        - label: I disabled any other sidebar-replacing plugin while reproducing.
+          required: false

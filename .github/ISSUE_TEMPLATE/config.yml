@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Usage and compatibility questions
+    url: https://github.com/Brain-XYE/dsh-session-zones/blob/main/README.md
+    about: The README covers installation, compatibility and the known limits of the seat bridge.
+  - name: dsh-better-workspace
+    url: https://github.com/KannaKuron/dsh-better-workspace
+    about: Looking for title-as-grouping, appearance themes or batch selection? That project covers them.

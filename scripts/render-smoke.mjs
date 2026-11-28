@@ -1,0 +1,263 @@
+/**
+ * Render smoke for the inline sidebar browser.
+ *
+ * The plugin ships a hand-written classic script and the workspace has no
+ * React install, so this harness supplies a tiny hook shim and walks the
+ * element tree once. It catches the cheap-but-fatal class of mistakes in the
+ * render path (undefined helpers, wrong prop names, seat bridge shape) that
+ * `smoke-load` cannot see because it never calls a component.
+ *
+ * Run: node scripts/render-smoke.mjs
+ */
+import fs from 'node:fs'
+import vm from 'node:vm'
+import assert from 'node:assert/strict'
+
+const code = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+
+// --- tiny React ------------------------------------------------------------
+let hookMemory = []
+let hookCursor = 0
+
+const Component = class {
+  constructor(props) {
+    this.props = props
+    this.state = {}
+  }
+  setState() {}
+}
+Component.prototype.isReactComponent = true
+
+const React = {
+  createElement(type, props, ...children) {
+    const merged = Object.assign({}, props || {})
+    if (children.length === 1) merged.children = children[0]
+    else if (children.length > 1) merged.children = children
+    return { type, props: merged }
+  },
+  Component,
+  useState(initial) {
+    const index = hookCursor++
+    if (!(index in hookMemory)) hookMemory[index] = typeof initial === 'function' ? initial() : initial
+    return [hookMemory[index], () => {}]
+  },
+  useEffect() {},
+  useLayoutEffect() {},
+  useRef(initial) {
+    const index = hookCursor++
+    if (!(index in hookMemory)) hookMemory[index] = { current: initial }
+    return hookMemory[index]
+  },
+  useMemo(factory) {
+    const index = hookCursor++
+    if (!(index in hookMemory)) hookMemory[index] = factory()
+    return hookMemory[index]
+  },
+  useCallback(fn) {
+    const index = hookCursor++
+    if (!(index in hookMemory)) hookMemory[index] = fn
+    return hookMemory[index]
+  },
+  useSyncExternalStore(_subscribe, snapshot) {
+    return snapshot()
+  },
+}
+
+function renderComponent(type, props) {
+  const savedMemory = hookMemory
+  const savedCursor = hookCursor
+  hookMemory = []
+  hookCursor = 0
+  try {
+    return type(props)
+  } finally {
+    hookMemory = savedMemory
+    hookCursor = savedCursor
+  }
+}
+
+function flatten(node, out) {
+  if (node === null || node === undefined || node === false || node === true) return
+  if (Array.isArray(node)) {
+    for (const child of node) flatten(child, out)
+    return
+  }
+  if (typeof node === 'string' || typeof node === 'number') {
+    out.push(String(node))
+    return
+  }
+  const { type, props } = node
+  if (typeof type === 'function') {
+    if (type.prototype instanceof Component) {
+      const instance = new type(props || {})
+      flatten(instance.render(), out)
+      return
+    }
+    flatten(renderComponent(type, props || {}), out)
+    return
+  }
+  if (props && props.children !== undefined) flatten(props.children, out)
+}
+
+// --- fake page -------------------------------------------------------------
+const now = Date.now()
+// Serve the browser half from the pre-1.0 storage keys: the component must fall
+// back to them, which is what keeps an upgraded install from losing its tree
+// and collapsed layout for one render.
+let legacyStorage = true
+const cachedState = {
+  version: 1,
+  revision: 4,
+  groups: [
+    { id: 'g-course', name: '课程学习', parentId: null, order: 0 },
+    { id: 'g-csapp', name: 'csapp', parentId: 'g-course', order: 0 },
+  ],
+  assignments: { 's-1': 'g-csapp' },
+  pinnedGroupIds: ['g-course'],
+  updatedAt: now,
+}
+
+const workspacesSnapshot = {
+  items: [{
+    workspaceId: 'ws-1',
+    title: 'dsh工作区',
+    path: 'C:/Users/qianj/Desktop/dsh工作区',
+    sessionIds: ['s-1', 's-2'],
+  }],
+  archivedSessionIds: [],
+  pinnedSessionIds: [],
+}
+
+const sessionsSnapshot = {
+  ids: ['s-1', 's-2'],
+  byId: {
+    's-1': { displayTitle: 'CSAPP作业', title: 'CSAPP作业', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user' },
+    's-2': { displayTitle: '天气', title: '天气', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user' },
+  },
+}
+
+const leadingSeat = (props) => React.createElement('span', { className: 'fake-leading' }, 'LEADING')
+
+const sandbox = {
+  console,
+  setTimeout,
+  clearTimeout,
+  Date,
+  Math,
+  JSON,
+  AbortController,
+  Blob: class {},
+  URL: { createObjectURL: () => '', revokeObjectURL: () => {} },
+  navigator: { clipboard: { writeText: async () => {} } },
+  localStorage: {
+    getItem: (key) => {
+      const cacheKey = legacyStorage ? 'dsh.session-groups.cache.v1' : 'dsh.session-zones.cache.v1'
+      const viewKey = legacyStorage ? 'dsh.session-groups.view.v1' : 'dsh.session-zones.view.v1'
+      if (key === cacheKey) return JSON.stringify(cachedState)
+      // Start with both groups expanded so the whole tree is rendered here.
+      if (key === viewKey) return JSON.stringify({ collapsed: { 'g-course': false, 'g-csapp': false } })
+      return null
+    },
+    setItem: () => {},
+    removeItem: () => {},
+  },
+  document: {
+    querySelector: () => null,
+    createElement: () => ({ setAttribute: () => {}, remove: () => {}, textContent: '', click: () => {} }),
+    head: { appendChild: () => {} },
+    body: { appendChild: () => {}, removeChild: () => {} },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  },
+  fetch: async () => ({ ok: false, status: 500 }),
+}
+sandbox.window = sandbox
+sandbox.window.innerWidth = 1440
+sandbox.window.innerHeight = 900
+
+let registered = null
+sandbox.window.__ModuleLoader__ = {
+  load(config) {
+    const plugin = config.factory((name) => {
+      if (name === 'react') return React
+      throw new Error('unexpected module: ' + name)
+    })
+    const ctx = {
+      effect: (fn) => { fn(); return () => {} },
+      locale: { register: () => () => {}, bind: () => (key) => key },
+      slots: {
+        inject: (_name, factory) => { factory(); return () => {} },
+        register: (options, component) => {
+          if (options.name === 'sidebar.workspaces') registered = component
+          return () => {}
+        },
+        // Only the leading seat is occupied; the other seats stay empty.
+        entries: (name) => name === 'sidebar.session.row.leading'
+          ? [{ id: 'fake-leading', component: leadingSeat, inject: () => ({}) }]
+          : [],
+        subscribe: () => () => {},
+      },
+      contextMenus: {
+        open: () => {},
+        register: () => () => {},
+      },
+      workspaces: {
+        list: { subscribe: () => () => {}, getSnapshot: () => workspacesSnapshot },
+      },
+      sessions: {
+        list: { subscribe: () => () => {}, getSnapshot: () => sessionsSnapshot },
+        search: async () => ({ ok: true, value: { items: [] } }),
+      },
+      uiWorkspace: {
+        openSession: () => {},
+        connectWorkspace: async () => 's-new',
+        pickDirectory: async () => null,
+      },
+      remote: {},
+    }
+    plugin.apply(ctx)
+  },
+}
+
+vm.createContext(sandbox)
+vm.runInContext(code, sandbox)
+
+assert.ok(registered !== null, 'the inline browser must be registered')
+
+const browserProps = () => ({
+  wide: true,
+  t: (key) => key,
+  expandSidebar: () => {},
+  renderFactorySlot: () => null,
+  useSessionStatus: () => ({ get: () => undefined }),
+  useSectionScroller: () => null,
+})
+
+const tree = []
+flatten(registered(browserProps()), tree)
+
+const text = tree.join('|')
+assert.ok(text.includes('课程学习'), 'top-level group renders')
+assert.ok(text.includes('csapp'), 'subgroup renders')
+assert.ok(text.includes('CSAPP作业'), 'assigned session renders')
+assert.ok(text.includes('天气'), 'loose session renders')
+assert.ok(text.includes('dsh工作区'), 'official workspace row renders')
+assert.ok(text.includes('LEADING'), 'official leading seat is mounted')
+assert.ok(text.includes('panel.temp'), 'loose bucket renders')
+assert.ok(!text.includes('dsz-hovercard'), 'the hover card stays closed until hovered')
+
+// Guard the state payload: the Host drops unknown fields, so a save that
+// forgets pinnedGroupIds silently clears every group pin.
+assert.ok(
+  code.includes('pinnedGroupIds: next.pinnedGroupIds'),
+  'the save payload must carry pinnedGroupIds',
+)
+
+// Second pass with the current storage keys, so both the migrated and the
+// fresh-install paths are rendered.
+legacyStorage = false
+const freshTree = []
+flatten(registered(browserProps()), freshTree)
+assert.ok(freshTree.join('|').includes('课程学习'), 'the current cache key renders the tree')
+
+console.log('render-smoke ok:', tree.length + ' text nodes')

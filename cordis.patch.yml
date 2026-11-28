@@ -1,0 +1,3 @@
+- insert:
+    - id: session-zones
+      name: 'dsh-session-zones'

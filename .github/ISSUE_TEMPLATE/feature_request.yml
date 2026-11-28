@@ -1,0 +1,52 @@
+name: Feature request
+description: Suggest a capability for the zones sidebar.
+title: '[feat] '
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep in mind the two deliberate boundaries of this project:
+        it never renames your sessions or workspaces to encode groups, and it
+        adds no runtime dependencies. Requests that fit those constraints are
+        much easier to accept.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the workflow, not only the widget you have in mind.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Including existing plugins that already do part of it.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Which part of the plugin would change?
+      multiple: true
+      options:
+        - Zone tree and creation
+        - Session assignment and drag and drop
+        - Pins and ordering
+        - Native rows, seats or hover card
+        - Search
+        - Settings, import and export
+        - Host state store
+        - Documentation
+    validations:
+      required: false

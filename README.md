@@ -1,0 +1,256 @@
+<div align="center">
+
+<img src="icon.svg" width="76" height="76" alt="Session Zones">
+
+# dsh-session-zones
+
+**Nestable session zones for the DeepSeek Harness sidebar.**
+
+Explicit groups that never touch your titles · native rows, menus and seats ·
+one click back to the official list
+
+[![ci](https://github.com/Brain-XYE/dsh-session-zones/actions/workflows/ci.yml/badge.svg)](https://github.com/Brain-XYE/dsh-session-zones/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2477b8.svg)](LICENSE)
+[![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-2477b8.svg)](#compatibility)
+[![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2e9e5b.svg)](package.json)
+
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+</div>
+
+![Sidebar structure](assets/sidebar-structure.svg)
+
+> Structure diagram, not a screenshot: the plugin renders a real DSH sidebar, and
+> the honest way to show it is for you to install it.
+
+## Why
+
+DeepSeek Harness gives every session a workspace, but only one level of it.
+Forty sessions in one workspace become a flat, unsearchable wall. The usual
+answers are unsatisfying:
+
+- **More workspaces.** A workspace *is* a directory: your `cwd`, file sandbox and
+  `AGENTS.md` chain move with it, and existing sessions cannot be migrated into a
+  new one. Good for separate repositories, wrong for "CSAPP, data structures,
+  digital circuits" inside one project.
+- **Rename sessions into `folder/topic`.** Cheap, but your titles become
+  structure, the grouping disappears the moment someone renames a session, and
+  you cannot have an empty folder waiting for next week.
+
+This plugin adds a third answer: **zones**. A zone is explicit UI metadata — a
+name, a parent, an order, a pinned flag — stored next to a `sessionId → zoneId`
+map. Sessions keep their titles. Workspaces keep their directories. Zones can be
+empty, nested, pinned, renamed, deleted and exported without touching a single
+session log.
+
+## Features
+
+| | |
+| --- | --- |
+| **Nestable zones** | Any depth up to 32 levels, created from a zone row's `+`, a workspace row's `+`, the workspace context menu, or the header button. Empty zones are first-class. |
+| **Pins that cascade** | Pin a top-level zone to lead the workspace; pin a nested zone to lead its siblings; pinning a session pins the whole chain of zones that contains it. |
+| **Loose zone** | Every unassigned session lands in a virtual `Loose` bucket. Drag a session onto it to remove the assignment. |
+| **Official rows** | The row mounts the occupants of `sidebar.session.row.leading` / `trailing` and `sidebar.workspaces.session.row.action` from the slot ledger, so official pin/archive buttons, schedule badges and third-party decorations such as `dsh-cost-meter` keep working. |
+| **Official menus** | Right-click and `…` open the real `ctx.contextMenus`; the plugin only contributes *Move to zone…*, *Remove from zone*, *New top-level zone* and *New session in this workspace*. |
+| **Hover card** | After 800 ms: title, working directory, relative time, `sidebar.session.row.hover` occupants (cost breakdowns) and a status line. |
+| **Search** | Title and Session ID filtering is instant; conversation content is matched through the host's own `ctx.sessions.search`. |
+| **Archive filter, import/export** | Work with archived sessions without leaving the tree; back up or move zones as one JSON file. |
+| **One click back** | The footer button disposes the registration and the official browser returns, unchanged. Disabling the plugin does the same. |
+| **Safe state** | Atomic writes, a `revision` optimistic lock (stale writers get `409` and refresh), corrupt-file quarantine, and a read-only cache when the host route is unavailable. |
+
+## Relationship to `dsh-better-workspace`
+
+This project was directly inspired by
+[`KannaKuron/dsh-better-workspace`](https://github.com/KannaKuron/dsh-better-workspace),
+which showed that a third-party plugin can fill the sidebar's single
+`sidebar.workspaces` slot and still keep the official rows useful. Credit for
+that discoverable pattern belongs to its author; we did not copy its source, and
+its licence and feature set are its own.
+
+Two seams were worth learning from, and both are used here:
+
+1. **Slot-ledger row seats.** A browser that *replaces* `sidebar.workspaces`
+   cannot render the official child slots, because those slots are owned by the
+   declaring entry. Reading the occupants out of `ctx.slots.entries(name)` and
+   mounting them with their own `inject` face restores official decorations —
+   including other plugins' contributions. See [`src/seats.mjs`](src/seats.mjs).
+2. **Context-menu contributions instead of a private menu.** `ctx.contextMenus`
+   lets a plugin add items next to the official ones, so native actions keep
+   their implementation and future official entries appear automatically.
+
+We deliberately did **not** adopt the rest of that design:
+
+| | dsh-session-zones | dsh-better-workspace |
+| --- | --- | --- |
+| Grouping source | explicit `groups` + `assignments` in one state file | `/` segments inside session and workspace titles |
+| Titles | never modified | rewritten to encode the tree |
+| Hierarchy | one explicit tree, any depth | disk nesting × title segments, two orthogonal layers |
+| Empty zones | first-class, no marker needed | needs a declared-group mechanism |
+| Identity | stable zone ids; renaming a zone keeps assignments | group identity is the title string |
+| Sync model | Host JSON with a revision lock, export/import | derived from titles, no second store |
+| Scope | tree, pins, search, archive filter, import/export | additionally appearance themes, batch selection, 21 languages |
+
+If you want title-derived grouping, themeable colours, batch moves or a very
+large feature surface, use `dsh-better-workspace`. If you want a small,
+predictable plugin that groups without touching your data, this one is for you.
+**Both fill `sidebar.workspaces`, so only one of them can be active.**
+
+## Install
+
+Requirements: DeepSeek Harness Desktop `0.2.2-rc.5` or newer (0.2.x), Node 22+
+on the machine that runs it.
+
+### From a release archive (recommended)
+
+1. Download `dsh-session-zones-1.0.0.tgz` from
+   [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases).
+2. Extract it into a folder you keep, for example
+   `%USERPROFILE%\dsh-plugins\dsh-session-zones`.
+3. In DSH: **Settings → Plugins**, add a local plugin/bundle, and point it at
+   that folder (it contains `package.json` with a `dsh.bundle` section).
+4. Reload the window with `Ctrl+Shift+R`. The Host half loads on the next
+   Desktop restart, so restart once if the tree does not appear.
+5. The sidebar switches to zones by itself; the footer button now reads
+   *Native* and takes you back at any time.
+
+### From source
+
+```bash
+git clone https://github.com/Brain-XYE/dsh-session-zones.git
+```
+
+Then add the checkout's folder through **Settings → Plugins** exactly as above.
+The plugin manager links the directory, so `npm run build` is enough to update
+the running client (reload the window afterwards).
+
+### Upgrading from a pre-1.0 development build
+
+If you previously installed `@local/dsh-session-groups`, remove that bundle
+first: two bundles cannot fill `sidebar.workspaces`. Your zones are not lost —
+the plugin reads `storages/dsh-session-groups/state.json` once and writes the new
+location after the first save. See [CHANGELOG.md](CHANGELOG.md).
+
+## Usage
+
+- **Create** — a zone row's `+` offers *New nested zone* / *New session in this
+  zone*; a workspace row's `+` offers *New top-level zone* / *New session in this
+  workspace*; the workspace context menu offers the same two items.
+- **Assign** — drag a session onto a zone, or use the row's folder button /
+  right-click → *Move to zone…*. Drop on `Loose` to unassign.
+- **Pin** — the pin button on a zone row. Pins apply per level: top-level zones
+  lead their workspace, nested zones lead their siblings.
+- **Rename / delete** — hover a zone row. Deleting a zone moves its sessions (and
+  its nested zones' sessions) to `Loose`; sessions are never deleted.
+- **Find** — type in the search box (titles instantly, content after ~250 ms).
+- **Archive** — *Show archived* in the header adds a flat archived section; the
+  session menu still does the archiving.
+- **Back up** — the import/export buttons read and write the same JSON the Host
+  stores.
+
+Startup layout is deterministic: workspaces and `Loose` are open, every zone and
+the archived section are collapsed. Expansions last for the current window only.
+
+## What it does not do
+
+- It does not rename your sessions or workspaces, and it has no "title syntax".
+- It does not move sessions between workspaces or change `cwd`.
+- It does not bundle a theme system, emoji icons or batch selection.
+- It does not sync zones across machines; the state file is local.
+
+## Data and privacy
+
+Zones live in one file:
+
+```
+$DSH_HOME/storages/dsh-session-zones/state.json     # default: ~/.dsh/…
+```
+
+It contains zone names, parent links, order, pin order and the
+`sessionId → zoneId` map — nothing else. No conversation text, no file paths, no
+credentials.
+
+- Writes are atomic (`tmp` + `rename`) and serialized; a stale writer gets `409`
+  and refreshes instead of overwriting.
+- A corrupt file is renamed to `state.corrupt-<timestamp>.json`; the plugin
+  starts empty instead of blocking DSH.
+- The window keeps a `localStorage` cache (`dsh.session-zones.cache.v1` and
+  `.view.v1`) so the tree survives a Host route hiccup.
+- Uninstalling leaves the state file behind; delete the directory to reset.
+
+## Compatibility
+
+| Surface | Status |
+| --- | --- |
+| DSH Desktop `0.2.2-rc.5` | Tested (development and acceptance baseline) |
+| DSH Desktop `0.2.x` ≥ 0.2.2-rc.5 | Expected to work; not individually tested |
+| DSH `0.3.x` | Out of range — the slot contracts may change |
+| Node | ≥ 22 (the client bundle is plain ES2020-era JavaScript) |
+| `dsh-cost-meter` | Composes: row cost badge (`row.action`) and cost detail (hover card) |
+| `dsh-all-usage`, `dshmarket` | No shared slots; coexist |
+| `dsh-better-workspace` | **Conflict** — both fill `sidebar.workspaces` |
+
+The plugin degrades instead of breaking: if a slot or service disappears, the
+affected decoration or feature goes quiet, and the *Native* button always
+restores the official sidebar.
+
+## Troubleshooting
+
+| Symptom | Likely cause / fix |
+| --- | --- |
+| No zones button in the footer | The bundle is not enabled, or the window is running a cached bundle: `Ctrl+Shift+R`, then restart Desktop. |
+| Footer button exists, sidebar unchanged | Another bundle fills `sidebar.workspaces` (for example `dsh-better-workspace`). Disable it and reload. |
+| Sidebar is empty after install | The Host half has not loaded yet; restart Desktop. |
+| "Not synced" dot | The Host route is unreachable (usually a version mismatch). The panel keeps working from cache; check `Ctrl+Shift+I` for `session-zones`. |
+| Zone pins disappear after a change | Fixed in 1.0.0; upgrade from any 0.1.x build. |
+| Sessions missing from the tree | Subagent sessions are hidden by design; archived sessions need *Show archived*; sessions of unregistered workspaces appear under *Loose*. |
+| Want a clean slate | Delete `$DSH_HOME/storages/dsh-session-zones/` while DSH is closed. |
+
+## Development
+
+No dependencies, no bundler, no install step:
+
+```bash
+npm run verify    # build + syntax check + unit tests + smoke tests
+```
+
+| Script | What it does |
+| --- | --- |
+| `npm run build` | Concatenates `src/*` into `lib/client.js` |
+| `npm run check` | `node --check` on both output files |
+| `npm test` | Pure model (16 cases) and Host route (4 cases) suites |
+| `npm run smoke` | Module-loader registration + a real one-pass render against a hook shim |
+
+The client is a hand-written classic script registered through
+`window.__ModuleLoader__`; it requires only `react`. CI rebuilds the bundle and
+fails if the committed `lib/client.js` drifts from `src/`.
+
+Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before touching the slot
+bridge or the state protocol, and [`CONTRIBUTING.md`](CONTRIBUTING.md) before
+opening a pull request.
+
+## Roadmap
+
+- Batch select and move.
+- Keyboard shortcuts (`Mod+K` search, `Mod+O` add workspace).
+- The official directory-picking flow for *Add workspace*.
+- A small settings card (seat compatibility, density, archived visibility).
+- More locales (currently `en` and `zh`).
+
+## Contributing
+
+Issues and pull requests are welcome. Please read
+[`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). Security reports go through
+[`SECURITY.md`](SECURITY.md), not a public issue.
+
+## License
+
+[MIT](LICENSE) © 2026 Brain-XYE
+
+## Acknowledgements
+
+- [`KannaKuron/dsh-better-workspace`](https://github.com/KannaKuron/dsh-better-workspace)
+  — for proving that the sidebar can be extended without forking DSH, and for
+  the slot-ledger and context-menu seams this plugin builds on.
+- The DeepSeek Harness team: `@deepseek-ai/dsh-client-ui-workspace` documents its
+  slots precisely enough to make a compatible browser possible.
