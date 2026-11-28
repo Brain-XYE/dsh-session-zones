@@ -105,9 +105,11 @@ on the machine that runs it.
 1. Download `dsh-session-zones-1.0.0.tgz` from
    [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases).
 2. Extract it into a folder you keep, for example
-   `%USERPROFILE%\dsh-plugins\dsh-session-zones`.
+   `%USERPROFILE%\dsh-plugins\dsh-session-zones`. The archive unpacks to a
+   `package/` directory; that directory (the one containing `package.json`) is
+   the plugin folder.
 3. In DSH: **Settings → Plugins**, add a local plugin/bundle, and point it at
-   that folder (it contains `package.json` with a `dsh.bundle` section).
+   that folder.
 4. Reload the window with `Ctrl+Shift+R`. The Host half loads on the next
    Desktop restart, so restart once if the tree does not appear.
 5. The sidebar switches to zones by itself; the footer button now reads

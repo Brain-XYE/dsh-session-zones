@@ -93,8 +93,8 @@ DeepSeek Harness 里每个会话属于一个工作区，而工作区只有一层
 1. 从 [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases) 下载
    `dsh-session-zones-1.0.0.tgz`。
 2. 解压到一个长期保留的目录，例如 `%USERPROFILE%\dsh-plugins\dsh-session-zones`。
-3. 在 DSH 里打开 **设置 → 插件**，添加本地插件/包，选中该目录
-   （目录里应有带 `dsh.bundle` 段的 `package.json`）。
+   压缩包解开是 `package/` 目录，**那个含 `package.json` 的目录**才是插件目录。
+3. 在 DSH 里打开 **设置 → 插件**，添加本地插件/包，选中该目录。
 4. 按 `Ctrl+Shift+R` 重载窗口。Host 半要等下次 Desktop 启动才加载，若树没出现就重启一次。
 5. 侧栏会自动切到分区视图；底部按钮此时显示「原生」，随时可以切回去。
 
