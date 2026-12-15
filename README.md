@@ -51,6 +51,7 @@ session log.
 | **Pins that cascade** | Pin a top-level zone to lead the top level; pin a nested zone to lead its siblings; pinning a session pins the whole chain of zones that contains it. Pinned rows always sort before unpinned ones. |
 | **One global tree** | If several workspaces exist, zones are still one tree and there is exactly one `Loose` bucket holding the unassigned sessions of every workspace. The workspace title opens a menu for new sessions and workspace management. |
 | **Drag to order** | Drag a session to the top/bottom half of another session row to insert it there (also across zones), drag a zone to the top/bottom of another zone to reorder (or into the middle to nest it). Dashed targets and a 2px insert line show the drop position. |
+| **Drag to reference or open** | Session rows expose DSH's official `application/x-dsh-session` drag payload: drop a session on a composer to insert a session reference, or on the right sidebar to open it there. The drag image matches the official rounded preview. |
 | **Official rows** | The row mounts the occupants of `sidebar.session.row.leading` / `trailing` and `sidebar.workspaces.session.row.action` from the slot ledger, so official pin/archive buttons, schedule badges and third-party decorations such as `dsh-cost-meter` keep working. |
 | **Official menus** | Right-click and `…` open the real `ctx.contextMenus`; the plugin only contributes *Move to zone…*, *Remove from zone*, *New top-level zone* and *New session in this workspace*. |
 | **Hover card** | After 800 ms: title, working directory, relative time, `sidebar.session.row.hover` occupants (cost breakdowns) and a status line. |
@@ -104,7 +105,7 @@ Requirements: DeepSeek Harness Desktop `0.2.2-rc.5` or newer (tested on
 
 ### From a release archive (recommended)
 
-1. Download `dsh-session-zones-1.1.0.tgz` from
+1. Download `dsh-session-zones-1.1.1.tgz` from
    [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases).
 2. Extract it into a folder you keep, for example
    `%USERPROFILE%\dsh-plugins\dsh-session-zones`. The archive unpacks to a
@@ -153,6 +154,8 @@ location after the first save. See [CHANGELOG.md](CHANGELOG.md).
   of a zone row to reorder siblings and move it to that parent, or drop it on
   the middle of another zone to nest it. A dashed target marks "into", a 2px
   line marks the insert position.
+- **Reference** — drag a session onto any chat composer to insert a Session
+  reference; drop it on the right sidebar to open the session there.
 - **Find** — space-separated keywords; every keyword must match title, Session
   ID, content or a zone name. Title/ID matches are instant; content matches
   arrive after ~250 ms and show a snippet under the title.
@@ -202,6 +205,7 @@ No conversation text, no file paths, no credentials.
 | DSH Desktop `0.2.2-rc.5` | Tested (previous baseline) |
 | DSH Desktop `0.2.2-rc.5` – `0.3.x` | In range; interim releases are not individually tested |
 | DSH `0.4.x` | Out of range — re-check the slot contracts first |
+| Session drag to composer / right sidebar | Uses the official `application/x-dsh-session` contract; needs DSH 0.3.0-alpha.1+ for the reference drop target |
 | Node | ≥ 22 (the client bundle is plain ES2020-era JavaScript) |
 | `dsh-cost-meter` | Composes: row cost badge (`row.action`) and cost detail (hover card) |
 | `dsh-all-usage`, `dshmarket` | No shared slots; coexist |
@@ -237,7 +241,7 @@ npm run verify    # build + syntax check + unit tests + smoke tests
 | `npm run build` | Concatenates `src/*` into `lib/client.js` |
 | `npm run check` | `node --check` on both output files |
 | `npm test` | Pure model (22 cases) and Host route (5 cases) suites |
-| `npm run smoke` | Module-loader registration + a real one-pass render against a hook shim |
+| `npm run smoke` | Module-loader registration + a real one-pass render against a hook shim, including the official session drag payload and blank-row drag gating |
 
 The client is a hand-written classic script registered through
 `window.__ModuleLoader__`; it requires only `react`. CI rebuilds the bundle and

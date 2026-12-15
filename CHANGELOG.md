@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-15
+
+### Added
+
+- **Drag a session into a composer.** Session rows now carry DSH's official
+  `application/x-dsh-session` drag payload and allow both `copy` and `move`, so
+  the official reference drop target appears over each composer and releasing
+  inserts the canonical Session reference. The same payload lets a session be
+  dropped on the right sidebar to open it there. A `text/plain` fallback is
+  included for other drop targets.
+- **Official drag preview and drag gating.** Rows use an off-screen, opaque,
+  rounded drag copy like the official list. Blank and archived rows are no
+  longer draggable, matching the official session list.
+
+### Fixed
+
+- Dragging a session from the zones sidebar did not activate DSH's
+  session-reference or right-sidebar drop targets: dragstart stopped
+  propagation and only the plugin's private `text/x-dsz-session` type was
+  written.
+
 ## [1.1.0] - 2026-12-15
 
 ### Added
@@ -119,5 +140,6 @@ Installs upgraded from a pre-1.0 development build keep their data:
   profile before installing `dsh-session-zones`; two bundles cannot occupy
   `sidebar.workspaces` at the same time.
 
+[1.1.1]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.0.0

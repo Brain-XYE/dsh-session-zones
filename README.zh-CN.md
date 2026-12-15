@@ -77,6 +77,7 @@ DeepSeek Harness 里每个会话属于一个工作区，而工作区只有一层
 | **级联置顶** | 一级分区置顶后排在顶层首位；嵌套分区置顶后排在同级首位；置顶某个会话会自动置顶它所在的整条分区链。置顶行始终排在同级未置顶行之前。 |
 | **全局单树** | 有多个工作区时，分区仍然只有一棵树，且只有一个「临时区」收纳所有工作区的未归组会话。点击工作区标题可打开菜单：新建会话、添加 / 管理工作区。 |
 | **拖动排序** | 把会话拖到另一会话行的上 / 下半部即插到该位置（可跨分区）；把分区拖到另一分区行的上 / 下边缘可同级排序并移动父级，拖到中间则成为它的子分区。插入线、虚线落点提示清晰可见。 |
+| **拖去引用或打开** | 会话行携带官方 `application/x-dsh-session` 拖拽数据：把会话拖到对话输入框即插入会话引用，拖到右侧栏则在侧栏打开。拖拽预览与官方一致，为不透明圆角行。 |
 | **原生行** | 从 slot ledger 复挂 `sidebar.session.row.leading` / `trailing` 与 `sidebar.workspaces.session.row.action` 的占用者，官方置顶/归档按钮、定时任务角标、`dsh-cost-meter` 的费用角标都能继续显示。 |
 | **原生菜单** | 右键与 `…` 打开真正的 `ctx.contextMenus`；本插件只追加「移到分区…」「移出分区」「新建顶层分区」「在此工作区新建对话」。 |
 | **悬停卡** | 停留 800 ms 后显示标题、工作目录、相对时间、`sidebar.session.row.hover` 的占用者（费用明细）与状态行。 |
@@ -93,7 +94,7 @@ DeepSeek Harness 里每个会话属于一个工作区，而工作区只有一层
 ### 用发布包（推荐）
 
 1. 从 [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases) 下载
-   `dsh-session-zones-1.1.0.tgz`。
+   `dsh-session-zones-1.1.1.tgz`。
 2. 解压到一个长期保留的目录，例如 `%USERPROFILE%\dsh-plugins\dsh-session-zones`。
    压缩包解开是 `package/` 目录，**那个含 `package.json` 的目录**才是插件目录。
 3. 在 DSH 里打开 **设置 → 插件**，添加本地插件/包，选中该目录。
@@ -129,6 +130,7 @@ git clone https://github.com/Brain-XYE/dsh-session-zones.git
 - **排序**：把会话拖到另一会话行的上/下半部即插到该位置（跨分区时同时改归属）；
   把分区拖到另一分区行的上/下边缘可同级排序并移动父级，拖到中间则成为它的子分区。
   虚线框表示「放到里面」，2px 横线表示插入位置。
+- **引用**：把会话拖到任意对话输入框即可插入该会话的引用；拖到右侧栏可在侧栏打开该会话。
 - **查找**：用空格分隔多个关键词，全部命中才显示；同时匹配标题、Session ID、内容和
   分区名。标题/ID 即时，内容约 250 ms 后出现并在标题下显示摘要。
 - **归档**：标题栏「显示已归档」会加一个扁平归档区；归档动作仍由官方菜单执行。
@@ -170,6 +172,7 @@ $DSH_HOME/storages/dsh-session-zones/state.json     # 默认 ~/.dsh/…
 | DSH Desktop `0.2.2-rc.5` | 已测（上一基线） |
 | DSH Desktop `0.2.2-rc.5` – `0.3.x` | 范围内；中间版本未逐个实测 |
 | DSH `0.4.x` | 超出范围 —— 需重新核对槽位契约 |
+| 拖到输入框引用 / 拖到右侧栏打开 | 遵循官方 `application/x-dsh-session` 契约；输入框引用目标需要 DSH 0.3.0-alpha.1+ |
 | Node | ≥ 22（客户端是普通 ES2020 级 JavaScript） |
 | `dsh-cost-meter` | 可共存：行内费用角标（`row.action`）+ 悬停卡费用明细 |
 | `dsh-all-usage`、`dshmarket` | 无槽位重叠，可共存 |
@@ -204,7 +207,7 @@ npm run verify    # build + 语法检查 + 单元测试 + smoke 测试
 | `npm run build` | 把 `src/*` 拼成 `lib/client.js` |
 | `npm run check` | 对两个产物跑 `node --check` |
 | `npm test` | 纯模型 22 例 + Host 路由 5 例 |
-| `npm run smoke` | Module Loader 注册检查 + 用 hook 垫片真渲染一次侧栏 |
+| `npm run smoke` | Module Loader 注册检查 + 用 hook 垫片真渲染一次侧栏，并检查官方会话拖拽数据与空白会话禁拖 |
 
 客户端是手写的 classic script，通过 `window.__ModuleLoader__` 注册，只 `require('react')`。
 CI 会重新构建，并检查提交的 `lib/client.js` 与 `src/` 是否一致。

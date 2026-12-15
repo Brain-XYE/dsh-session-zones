@@ -7,6 +7,11 @@
  * adds the group tree between workspaces and sessions.
  */
 
+// The official session list advertises dragged rows with this type so the
+// reference plugin can drop a session into a composer and the right sidebar
+// can open it. Keep our rows compatible even though reordering uses dragRef.
+const SESSION_DRAG_TYPE = 'application/x-dsh-session'
+
 function makeBrowser(ctx, bridge) {
   return function SessionGroupsBrowserSlot(props) {
     const tt = translator(props.t)
@@ -73,6 +78,7 @@ function SessionGroupsBrowser({
   const [dragInfo, setDragInfo] = useState(null)
   const [pressed, setPressed] = useState(null)
   const dragRef = useRef(null)
+  const dragPreviewRef = useRef(null)
   const searchSeq = useRef(0)
   const hoverTimer = useRef(0)
   const toastTimer = useRef(0)
@@ -231,6 +237,8 @@ function SessionGroupsBrowser({
       clearTimeout(toastTimer.current)
       clearTimeout(hoverTimer.current)
       pendingRef.current = null
+      try { dragPreviewRef.current?.remove() } catch { /* ignore */ }
+      dragPreviewRef.current = null
     }
   }, [bridge])
 
@@ -765,10 +773,52 @@ function SessionGroupsBrowser({
   }
 
   function clearDrag() {
+    clearDragPreview()
     dragRef.current = null
     setDragInfo(null)
     setDropMark(null)
     setPressed(null)
+  }
+
+  function clearDragPreview() {
+    try { dragPreviewRef.current?.remove() } catch { /* ignore */ }
+    dragPreviewRef.current = null
+  }
+
+  /**
+   * Clone a row off-screen for the native drag image, matching the official
+   * sidebar's opaque rounded preview instead of a hover snapshot.
+   */
+  function startDragPreview(event) {
+    clearDragPreview()
+    try {
+      const row = event.currentTarget
+      const rect = row.getBoundingClientRect()
+      const style = getComputedStyle(row)
+      const copy = row.cloneNode(true)
+      copy.removeAttribute('data-dsz-zone-node')
+      copy.tabIndex = -1
+      for (const control of copy.querySelectorAll(
+        'button, a[href], input, select, textarea, [tabindex], [contenteditable]',
+      )) control.tabIndex = -1
+      copy.style.color = style.color
+      copy.style.paddingInlineStart = style.paddingInlineStart
+      const image = document.createElement('div')
+      image.className = 'dsz-drag-preview'
+      image.inert = true
+      image.setAttribute('aria-hidden', 'true')
+      image.style.left = '-' + rect.width + 'px'
+      image.style.width = rect.width + 'px'
+      image.style.height = rect.height + 'px'
+      image.style.font = style.font
+      image.append(copy)
+      document.body.append(image)
+      dragPreviewRef.current = image
+      event.dataTransfer.setDragImage(image, event.clientX - rect.left, event.clientY - rect.top)
+    } catch {
+      // A browser or test shim may reject a custom drag image; keep the native one.
+      clearDragPreview()
+    }
   }
 
   function startDrag(event, kind, id) {
@@ -778,11 +828,21 @@ function SessionGroupsBrowser({
     setDragInfo({ kind, id })
     setDropMark(null)
     try {
-      event.dataTransfer.effectAllowed = 'move'
-      event.dataTransfer.setData(kind === 'zone' ? 'text/x-dsz-zone' : 'text/x-dsz-session', id)
+      if (kind === 'session') {
+        // Official targets accept copy (reference in a composer, open in the
+        // right sidebar); our own rows still accept the move used for reordering.
+        event.dataTransfer.effectAllowed = 'copyMove'
+        event.dataTransfer.setData(SESSION_DRAG_TYPE, id)
+        event.dataTransfer.setData('text/plain', id)
+        event.dataTransfer.setData('text/x-dsz-session', id)
+      } else {
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('text/x-dsz-zone', id)
+      }
     } catch {
       // DataTransfer is best-effort; dragRef carries the authoritative payload.
     }
+    startDragPreview(event)
   }
 
   function siblingIdsOf(parentId) {
@@ -893,7 +953,7 @@ function SessionGroupsBrowser({
       style: { paddingLeft: (8 + depth * 14 + 18) + 'px' },
       role: 'treeitem',
       'aria-level': depth + 1,
-      draggable: !row.archived,
+      draggable: !row.archived && !row.blank,
       onMouseDown: (event) => {
         if (event.button !== 0) return
         if (event.target && event.target.closest && event.target.closest('button')) return
@@ -914,14 +974,11 @@ function SessionGroupsBrowser({
       onContextMenu: event => openMenu(target, event),
       onMouseEnter: event => scheduleHoverCard(row, event.currentTarget),
       onMouseLeave: closeHoverCard,
-      onDragStart: (event) => {
-        if (row.archived) {
-          event.preventDefault()
-          return
-        }
-        event.stopPropagation()
-        startDrag(event, 'session', row.id)
-      },
+      // Do not stop propagation here: official document-level drag listeners
+      // read the session payload as the event bubbles to them.
+      onDragStart: row.archived || row.blank
+        ? undefined
+        : (event) => { startDrag(event, 'session', row.id) },
       onDragEnd: clearDrag,
       onDragOver: (event) => {
         const drag = dragRef.current

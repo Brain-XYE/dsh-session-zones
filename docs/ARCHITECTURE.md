@@ -180,6 +180,15 @@ the visible set when they answer.
   readable during `dragover`); the source row gets `is-dragging`, the drop
   target gets `is-drop-into` or a fixed 2px `.dsz-drop-line`. The cursor is
   `pointer` on hover and `grabbing` while a row is pressed or dragged.
+- Session drags also speak DSH's official cross-plugin protocol: `dragstart`
+  writes `application/x-dsh-session` (Session id) plus the `text/plain` fallback
+  and the private `text/x-dsz-session` type, sets `effectAllowed = 'copyMove'`,
+  and must bubble to the document. The official `dsh-client-ui-reference`
+  (composer reference) and `dsh-client-ui-subagent` (open in right sidebar)
+  plugins both listen there; stopping propagation or writing only the private
+  type silently disables them. Blank and archived rows are not draggable.
+- The drag image is an off-screen clone inside `.dsz-drag-preview`, removed by
+  `dragend`; if `setDragImage` is rejected the native image remains.
 
 ## Official integration points
 
@@ -190,6 +199,7 @@ the visible set when they answer.
 | Status | Standard `useSessionStatus` prop | Falls back to `row.running` |
 | Section scroll | `useSectionScroller()` prop when present | Plain scroll container |
 | Search | `ctx.sessions.search(query, signal)` | Title-only filtering |
+| Session drag targets | `application/x-dsh-session` on `dragstart` + event bubbling | Official reference / right-sidebar targets do not appear |
 
 The seat bridge (`src/seats.mjs`) is the riskiest part of the plugin: it reads
 the slot ledger's internal entry shape. Every occupant is wrapped in its own
@@ -236,7 +246,7 @@ and fails if the committed bundle differs from `src/`.
 | --- | --- |
 | `npm run check` | Both output files parse |
 | `npm test` | `pure.test.mjs` (22 cases: validation, cycles, ordering, pruning, search tokens, order helpers) and `host.test.mjs` (round-trip, 409, corrupt file, legacy migration, sessionOrder + rollback copy) |
-| `npm run smoke` | Module-loader registration set, plus a real one-pass render of the sidebar component against a hook shim and fake HOST snapshots |
+| `npm run smoke` | Module-loader registration set, plus a real one-pass render of the sidebar component against a hook shim and fake HOST snapshots; checks the official session drag payload, bubbling, and blank-row gating |
 
 `render-smoke.mjs` also renders a second time with the current `localStorage`
 keys, so both the migrated and the fresh-install paths are exercised. It cannot
@@ -255,4 +265,6 @@ see CSS layout or hit targets; those need a manual check in the app.
 
 Verified against DSH Desktop `0.3.0-rc.2` (previous baseline `0.2.2-rc.5`); the
 sidebar seat slots, `sidebar.footer.action` and `sidebar.settings` contracts
-were re-read from that installation before shipping 1.1.0.
+were re-read from that installation before shipping 1.1.0. The
+`application/x-dsh-session` payload, drop-target listeners and drag preview were
+re-read from the same installation before shipping 1.1.1.

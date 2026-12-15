@@ -76,10 +76,10 @@ function renderComponent(type, props) {
   }
 }
 
-function flatten(node, out) {
+function flatten(node, out, nodes) {
   if (node === null || node === undefined || node === false || node === true) return
   if (Array.isArray(node)) {
-    for (const child of node) flatten(child, out)
+    for (const child of node) flatten(child, out, nodes)
     return
   }
   if (typeof node === 'string' || typeof node === 'number') {
@@ -90,13 +90,14 @@ function flatten(node, out) {
   if (typeof type === 'function') {
     if (type.prototype instanceof Component) {
       const instance = new type(props || {})
-      flatten(instance.render(), out)
+      flatten(instance.render(), out, nodes)
       return
     }
-    flatten(renderComponent(type, props || {}), out)
+    flatten(renderComponent(type, props || {}), out, nodes)
     return
   }
-  if (props && props.children !== undefined) flatten(props.children, out)
+  if (typeof type === 'string' && nodes) nodes.push(node)
+  if (props && props.children !== undefined) flatten(props.children, out, nodes)
 }
 
 // --- fake page -------------------------------------------------------------
@@ -123,17 +124,18 @@ const workspacesSnapshot = {
     workspaceId: 'ws-1',
     title: 'dsh工作区',
     path: 'C:/Users/qianj/Desktop/dsh工作区',
-    sessionIds: ['s-1', 's-2'],
+  sessionIds: ['s-1', 's-2', 's-3'],
   }],
   archivedSessionIds: [],
   pinnedSessionIds: [],
 }
 
 const sessionsSnapshot = {
-  ids: ['s-1', 's-2'],
+  ids: ['s-1', 's-2', 's-3'],
   byId: {
     's-1': { displayTitle: 'CSAPP作业', title: 'CSAPP作业', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user' },
     's-2': { displayTitle: '天气', title: '天气', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user' },
+    's-3': { displayTitle: '新会话', title: '', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user', blank: true, retainedBy: { mainView: 1 } },
   },
 }
 
@@ -235,7 +237,8 @@ const browserProps = () => ({
 })
 
 const tree = []
-flatten(registered(browserProps()), tree)
+const elements = []
+flatten(registered(browserProps()), tree, elements)
 
 const text = tree.join('|')
 assert.ok(text.includes('课程学习'), 'top-level group renders')
@@ -248,6 +251,42 @@ assert.ok(text.includes('panel.temp'), 'the single global Loose bucket renders')
 assert.ok(!text.includes('dsz-hovercard'), 'the hover card stays closed until hovered')
 assert.ok(code.includes("tt('operate.label')"), 'the Operations entry replaces the import/export icons')
 assert.ok(code.includes('sessionOrder: next.sessionOrder'), 'the save payload must carry sessionOrder')
+
+const rowText = (node) => {
+  const parts = []
+  flatten(node, parts)
+  return parts.join('')
+}
+const sessionRow = (label) => elements.find(node =>
+  typeof node.props?.className === 'string'
+  && node.props.className.split(' ').includes('dsz-session')
+  && rowText(node).includes(label))
+const draggableRow = sessionRow('CSAPP作业')
+assert.ok(draggableRow, 'a regular session row renders')
+assert.equal(draggableRow.props.draggable, true, 'a regular session row is draggable')
+
+// Official drop targets (composer reference, right sidebar) listen for
+// application/x-dsh-session on the document after dragstart bubbles.
+const transferred = {}
+const dragEvent = {
+  dataTransfer: {
+    effectAllowed: '',
+    setData: (type, value) => { transferred[type] = value },
+    setDragImage: () => {},
+  },
+  stopPropagation: () => { throw new Error('session dragstart must bubble to document listeners') },
+  preventDefault: () => {},
+}
+draggableRow.props.onDragStart(dragEvent)
+assert.equal(dragEvent.dataTransfer.effectAllowed, 'copyMove', 'session drags allow copy and move')
+assert.equal(transferred['application/x-dsh-session'], 's-1', 'session drag carries the official MIME type')
+assert.equal(transferred['text/plain'], 's-1', 'session drag carries a plain-text fallback')
+assert.equal(transferred['text/x-dsz-session'], 's-1', 'session drag keeps the plugin MIME type')
+
+const blankRow = sessionRow('新会话')
+assert.ok(blankRow, 'the current blank session row renders')
+assert.equal(blankRow.props.draggable, false, 'blank sessions are not draggable, like the official sidebar')
+assert.equal(blankRow.props.onDragStart, undefined, 'blank sessions cannot reference themselves')
 
 // Guard the state payload: the Host drops unknown fields, so a save that
 // forgets pinnedGroupIds silently clears every group pin.

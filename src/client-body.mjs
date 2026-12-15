@@ -93,7 +93,7 @@ const zh = {
   'search.noMatches': '没有匹配的会话',
   'search.loading': '搜索中…',
   'help.title': '使用指南',
-  'help.body': '把侧栏从「工作区 → 会话」改成「分区 → 会话」。\n\n• 新建分区：点顶部 +，或任意分区行的 +。\n• 归组：把会话拖到分区行，或用会话行上的文件夹按钮 / 右键「移到分区…」。\n• 移出：拖到「临时区」，或右键「移出分区」。\n• 置顶：分区行的图钉；置顶会话会同时置顶它所在的分区链。\n• 排序：拖动分区或会话行到目标行的上 / 下边缘（出现横线时松手）；把分区拖到另一个分区中间可变成它的子分区。\n• 搜索：用空格分隔多个关键词，关键词需全部命中，会匹配标题、ID、会话内容与分区名。\n• 备份：右侧「操作」里可导出 / 导入分区结构；升级插件前建议先导出。\n• 原生：底部按钮切回官方侧栏，禁用插件也会恢复官方显示。',
+  'help.body': '把侧栏从「工作区 → 会话」改成「分区 → 会话」。\n\n• 新建分区：点顶部 +，或任意分区行的 +。\n• 归组：把会话拖到分区行，或用会话行上的文件夹按钮 / 右键「移到分区…」。\n• 移出：拖到「临时区」，或右键「移出分区」。\n• 置顶：分区行的图钉；置顶会话会同时置顶它所在的分区链。\n• 排序：拖动分区或会话行到目标行的上 / 下边缘（出现横线时松手）；把分区拖到另一个分区中间可变成它的子分区。\n• 引用：把会话拖到任意对话输入框，即可插入该会话的引用；拖到右侧栏可在侧栏打开该会话。\n• 搜索：用空格分隔多个关键词，关键词需全部命中，会匹配标题、ID、会话内容与分区名。\n• 备份：右侧「操作」里可导出 / 导入分区结构；升级插件前建议先导出。\n• 原生：底部按钮切回官方侧栏，禁用插件也会恢复官方显示。',
 }
 
 const en = {
@@ -179,7 +179,7 @@ const en = {
   'search.noMatches': 'No matching sessions',
   'search.loading': 'Searching…',
   'help.title': 'Usage guide',
-  'help.body': 'Turns the sidebar from "workspace → session" into "zone → session".\n\n• New zone: the + at the top, or the + on any zone row.\n• Assign: drag a session onto a zone, or use the folder button / right-click "Move to zone…".\n• Unassign: drag it to Loose, or right-click "Remove from zone".\n• Pin: the pin on a zone row; pinning a session pins the whole zone chain that contains it.\n• Order: drag a zone or session to the top / bottom edge of a target row (release on the line); drop a zone in the middle of another zone to nest it.\n• Search: separate keywords with spaces; every keyword must match title, id, content or a zone name.\n• Backup: "Actions" contains export / import for the zone structure; export before upgrading the plugin.\n• Native: the footer button restores the official sidebar; disabling the plugin does the same.',
+  'help.body': 'Turns the sidebar from "workspace → session" into "zone → session".\n\n• New zone: the + at the top, or the + on any zone row.\n• Assign: drag a session onto a zone, or use the folder button / right-click "Move to zone…".\n• Unassign: drag it to Loose, or right-click "Remove from zone".\n• Pin: the pin on a zone row; pinning a session pins the whole zone chain that contains it.\n• Order: drag a zone or session to the top / bottom edge of a target row (release on the line); drop a zone in the middle of another zone to nest it.\n• Reference: drag a session onto any chat input to insert a reference; drop it on the right sidebar to open it there.\n• Search: separate keywords with spaces; every keyword must match title, id, content or a zone name.\n• Backup: "Actions" contains export / import for the zone structure; export before upgrading the plugin.\n• Native: the footer button restores the official sidebar; disabling the plugin does the same.',
 }
 
 const CSS = `
@@ -274,6 +274,8 @@ const CSS = `
 .dsz-group.is-drop-into,.dsz-session.is-drop-into{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-interactive-bg-hover));outline:1px dashed var(--dsw-alias-state-business-primary,#2477b8);outline-offset:-1px}
 .dsz-group.is-dragging,.dsz-session.is-dragging{opacity:.45}
 .dsz-group.is-pressed,.dsz-session.is-pressed,.dsz-group.is-dragging,.dsz-session.is-dragging{cursor:grabbing}
+.dsz-drag-preview{position:fixed;top:0;overflow:hidden;border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-sidebar-fill);pointer-events:none}
+.dsz-drag-preview>*{box-sizing:border-box;margin:0;width:100%;height:100%}
 .dsz-menu-slot{display:inline-flex;align-items:center;justify-content:center;flex:none}
 .dsz-pin-mark{flex:none;color:var(--dsw-alias-label-tertiary)}
 .dsz-leading-seat{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}
