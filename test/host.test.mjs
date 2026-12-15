@@ -40,7 +40,7 @@ test('host state route round-trips and enforces revisions', async () => {
     const empty = await env.call({ method: 'GET' })
     assert.equal(empty.status, 200)
     assert.deepEqual(await empty.json(), {
-      version: 1, revision: 0, groups: [], assignments: {}, pinnedGroupIds: [], updatedAt: 0,
+      version: 1, revision: 0, groups: [], assignments: {}, pinnedGroupIds: [], sessionOrder: {}, updatedAt: 0,
     })
 
     const created = await env.call({
@@ -161,6 +161,50 @@ test('host reads the pre-1.0 state directory without moving it', async () => {
 
     const newFile = path.join(env.root, 'storages', 'dsh-session-zones', 'state.json')
     assert.equal(JSON.parse(await fs.readFile(newFile, 'utf8')).revision, 8)
+  } finally {
+    await env.dispose()
+  }
+})
+
+test('host keeps sessionOrder and a rollback copy of the previous state', async () => {
+  const env = await harness()
+  try {
+    const first = await env.call({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        baseRevision: 0,
+        state: {
+          version: 1,
+          groups,
+          assignments: { 'session-1': 'g1' },
+          sessionOrder: { g1: ['session-1'] },
+        },
+      }),
+    })
+    assert.equal(first.status, 200)
+    const saved = await first.json()
+    assert.deepEqual(saved.sessionOrder, { g1: ['session-1'] })
+
+    const second = await env.call({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        baseRevision: 1,
+        state: {
+          version: 1,
+          groups: [{ ...groups[0], name: '课程学习（新）' }],
+          assignments: { 'session-1': 'g1' },
+          sessionOrder: { g1: ['session-1'] },
+        },
+      }),
+    })
+    assert.equal(second.status, 200)
+
+    const directory = path.join(env.root, 'storages', 'dsh-session-zones')
+    const previous = JSON.parse(await fs.readFile(path.join(directory, 'state.prev.json'), 'utf8'))
+    assert.equal(previous.groups[0].name, '课程学习')
+    assert.equal(previous.revision, 1)
   } finally {
     await env.dispose()
   }

@@ -11,7 +11,7 @@ one click back to the official list
 
 [![ci](https://github.com/Brain-XYE/dsh-session-zones/actions/workflows/ci.yml/badge.svg)](https://github.com/Brain-XYE/dsh-session-zones/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2477b8.svg)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-2477b8.svg)](#compatibility)
+[![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-2477b8.svg)](#compatibility)
 [![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-2e9e5b.svg)](package.json)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
@@ -47,14 +47,16 @@ session log.
 
 | | |
 | --- | --- |
-| **Nestable zones** | Any depth up to 32 levels, created from a zone row's `+`, a workspace row's `+`, the workspace context menu, or the header button. Empty zones are first-class. |
-| **Pins that cascade** | Pin a top-level zone to lead the workspace; pin a nested zone to lead its siblings; pinning a session pins the whole chain of zones that contains it. |
-| **Loose zone** | Every unassigned session lands in a virtual `Loose` bucket. Drag a session onto it to remove the assignment. |
+| **Nestable zones** | Any depth up to 32 levels, created from a zone row's `+`, the header `+`, or the workspace menu. Empty zones are first-class. |
+| **Pins that cascade** | Pin a top-level zone to lead the top level; pin a nested zone to lead its siblings; pinning a session pins the whole chain of zones that contains it. Pinned rows always sort before unpinned ones. |
+| **One global tree** | If several workspaces exist, zones are still one tree and there is exactly one `Loose` bucket holding the unassigned sessions of every workspace. The workspace title opens a menu for new sessions and workspace management. |
+| **Drag to order** | Drag a session to the top/bottom half of another session row to insert it there (also across zones), drag a zone to the top/bottom of another zone to reorder (or into the middle to nest it). Dashed targets and a 2px insert line show the drop position. |
 | **Official rows** | The row mounts the occupants of `sidebar.session.row.leading` / `trailing` and `sidebar.workspaces.session.row.action` from the slot ledger, so official pin/archive buttons, schedule badges and third-party decorations such as `dsh-cost-meter` keep working. |
 | **Official menus** | Right-click and `…` open the real `ctx.contextMenus`; the plugin only contributes *Move to zone…*, *Remove from zone*, *New top-level zone* and *New session in this workspace*. |
 | **Hover card** | After 800 ms: title, working directory, relative time, `sidebar.session.row.hover` occupants (cost breakdowns) and a status line. |
-| **Search** | Title and Session ID filtering is instant; conversation content is matched through the host's own `ctx.sessions.search`. |
-| **Archive filter, import/export** | Work with archived sessions without leaving the tree; back up or move zones as one JSON file. |
+| **Keyword search** | Space-separated keywords (all must match) cover title, Session ID, conversation content and zone names. Title/ID matches are instant; content matches arrive after ~250 ms and show a snippet. |
+| **Archive filter and backups** | Work with archived sessions without leaving the tree; the *Actions* menu exports/imports the zone structure with a preview and an automatic `state.prev.json` rollback copy. |
+| **Built-in help** | The *Actions* menu also contains a short usage guide, so the plugin does not need a separate manual. |
 | **One click back** | The footer button disposes the registration and the official browser returns, unchanged. Disabling the plugin does the same. |
 | **Safe state** | Atomic writes, a `revision` optimistic lock (stale writers get `409` and refresh), corrupt-file quarantine, and a read-only cache when the host route is unavailable. |
 
@@ -97,12 +99,12 @@ predictable plugin that groups without touching your data, this one is for you.
 
 ## Install
 
-Requirements: DeepSeek Harness Desktop `0.2.2-rc.5` or newer (0.2.x), Node 22+
-on the machine that runs it.
+Requirements: DeepSeek Harness Desktop `0.2.2-rc.5` or newer (tested on
+`0.3.0-rc.2`), Node 22+ on the machine that runs it.
 
 ### From a release archive (recommended)
 
-1. Download `dsh-session-zones-1.0.0.tgz` from
+1. Download `dsh-session-zones-1.1.0.tgz` from
    [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases).
 2. Extract it into a folder you keep, for example
    `%USERPROFILE%\dsh-plugins\dsh-session-zones`. The archive unpacks to a
@@ -134,22 +136,33 @@ location after the first save. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Usage
 
-- **Create** — a zone row's `+` offers *New nested zone* / *New session in this
-  zone*; a workspace row's `+` offers *New top-level zone* / *New session in this
-  workspace*; the workspace context menu offers the same two items.
-- **Assign** — drag a session onto a zone, or use the row's folder button /
+- **Workspaces** — click the workspace title in the header: start a new session
+  in any workspace, add a workspace, or open the workspace manager (add, new
+  session, official rename/delete menu).
+- **Create** — the header `+` creates a top-level zone; a zone row's `+` offers
+  *New nested zone* / *New session in this zone*. Starting a session in a zone
+  uses the current session's workspace and asks when several workspaces exist.
+- **Assign** — drag a session onto a zone row, or use the row's folder button /
   right-click → *Move to zone…*. Drop on `Loose` to unassign.
-- **Pin** — the pin button on a zone row. Pins apply per level: top-level zones
-  lead their workspace, nested zones lead their siblings.
+- **Pin** — the pin button on a zone row; pins apply per level and always sort
+  before unpinned siblings. Pinning a session pins its whole zone chain.
 - **Rename / delete** — hover a zone row. Deleting a zone moves its sessions (and
   its nested zones' sessions) to `Loose`; sessions are never deleted.
-- **Find** — type in the search box (titles instantly, content after ~250 ms).
+- **Order** — drag a session to the top/bottom half of another session row to
+  insert it there (this also works across zones); drag a zone to the top/bottom
+  of a zone row to reorder siblings and move it to that parent, or drop it on
+  the middle of another zone to nest it. A dashed target marks "into", a 2px
+  line marks the insert position.
+- **Find** — space-separated keywords; every keyword must match title, Session
+  ID, content or a zone name. Title/ID matches are instant; content matches
+  arrive after ~250 ms and show a snippet under the title.
 - **Archive** — *Show archived* in the header adds a flat archived section; the
   session menu still does the archiving.
-- **Back up** — the import/export buttons read and write the same JSON the Host
-  stores.
+- **Back up / help** — the *Actions* menu (rightmost header icon) exports and
+  imports the same JSON the Host stores, with a preview before importing, and
+  opens the built-in usage guide.
 
-Startup layout is deterministic: workspaces and `Loose` are open, every zone and
+Startup layout is deterministic: `Loose` is open, every zone and
 the archived section are collapsed. Expansions last for the current window only.
 
 ## What it does not do
@@ -167,14 +180,16 @@ Zones live in one file:
 $DSH_HOME/storages/dsh-session-zones/state.json     # default: ~/.dsh/…
 ```
 
-It contains zone names, parent links, order, pin order and the
-`sessionId → zoneId` map — nothing else. No conversation text, no file paths, no
-credentials.
+It contains zone names, parent links, order, pin order, the
+`sessionId → zoneId` map and the optional `sessionOrder` lists — nothing else.
+No conversation text, no file paths, no credentials.
 
 - Writes are atomic (`tmp` + `rename`) and serialized; a stale writer gets `409`
   and refreshes instead of overwriting.
 - A corrupt file is renamed to `state.corrupt-<timestamp>.json`; the plugin
   starts empty instead of blocking DSH.
+- Before replacing the state file the Host copies the previous one to
+  `state.prev.json` (one rollback copy).
 - The window keeps a `localStorage` cache (`dsh.session-zones.cache.v1` and
   `.view.v1`) so the tree survives a Host route hiccup.
 - Uninstalling leaves the state file behind; delete the directory to reset.
@@ -183,9 +198,10 @@ credentials.
 
 | Surface | Status |
 | --- | --- |
-| DSH Desktop `0.2.2-rc.5` | Tested (development and acceptance baseline) |
-| DSH Desktop `0.2.x` ≥ 0.2.2-rc.5 | Expected to work; not individually tested |
-| DSH `0.3.x` | Out of range — the slot contracts may change |
+| DSH Desktop `0.3.0-rc.2` | Tested (current baseline) |
+| DSH Desktop `0.2.2-rc.5` | Tested (previous baseline) |
+| DSH Desktop `0.2.2-rc.5` – `0.3.x` | In range; interim releases are not individually tested |
+| DSH `0.4.x` | Out of range — re-check the slot contracts first |
 | Node | ≥ 22 (the client bundle is plain ES2020-era JavaScript) |
 | `dsh-cost-meter` | Composes: row cost badge (`row.action`) and cost detail (hover card) |
 | `dsh-all-usage`, `dshmarket` | No shared slots; coexist |
@@ -204,6 +220,7 @@ restores the official sidebar.
 | Sidebar is empty after install | The Host half has not loaded yet; restart Desktop. |
 | "Not synced" dot | The Host route is unreachable (usually a version mismatch). The panel keeps working from cache; check `Ctrl+Shift+I` for `session-zones`. |
 | Zone pins disappear after a change | Fixed in 1.0.0; upgrade from any 0.1.x build. |
+| Duplicate zones / a `Loose` under every workspace | Fixed in 1.1.0 — there is now one global tree and one `Loose`; upgrade. |
 | Sessions missing from the tree | Subagent sessions are hidden by design; archived sessions need *Show archived*; sessions of unregistered workspaces appear under *Loose*. |
 | Want a clean slate | Delete `$DSH_HOME/storages/dsh-session-zones/` while DSH is closed. |
 
@@ -219,7 +236,7 @@ npm run verify    # build + syntax check + unit tests + smoke tests
 | --- | --- |
 | `npm run build` | Concatenates `src/*` into `lib/client.js` |
 | `npm run check` | `node --check` on both output files |
-| `npm test` | Pure model (16 cases) and Host route (4 cases) suites |
+| `npm test` | Pure model (22 cases) and Host route (5 cases) suites |
 | `npm run smoke` | Module-loader registration + a real one-pass render against a hook shim |
 
 The client is a hand-written classic script registered through

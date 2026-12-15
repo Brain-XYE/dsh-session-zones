@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-zones",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Nestable session zones for the DeepSeek Harness sidebar: explicit groups, pins, native-compatible rows, and one-click fallback to the official browser.",
   "keywords": [
     "dsh",
@@ -43,7 +43,7 @@
   "icon": "./icon.svg",
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "dsh": ">=0.2.2-rc.5 <0.4.0"
   },
   "scripts": {
     "build": "node scripts/build-client.mjs",

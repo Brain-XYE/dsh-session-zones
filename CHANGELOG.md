@@ -4,6 +4,50 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-15
+
+### Added
+
+- **Global single tree.** Zones are rendered once instead of inside every
+  workspace, and a single top-level `Loose` bucket collects the unassigned
+  sessions of every workspace. A fresh install therefore shows all existing
+  sessions in one place, ready to be dragged into newly created zones.
+- **Workspace menu.** The sidebar title opens a menu with new sessions per
+  workspace, add workspace and a workspace manager (new session, add, official
+  rename/delete menu). Workspace rows are no longer part of the tree.
+- **Actions menu.** One header button groups *Export zones (backup)*, *Import
+  zones (restore)* and the built-in *Usage guide*. Import validates the file and
+  shows a preview (zones, assignments, unknown sessions, what will be replaced)
+  before writing; the Host keeps the previous state as `state.prev.json`.
+- **Manual ordering.** Drag sessions to reorder within any zone (or across
+  zones); drag zones to reorder siblings, move to another parent, or nest them.
+  Insertion lines, drop-into highlights, cycle protection and new `sessionOrder`
+  lists persist in the Host state and survive export/import.
+- **Keyword search.** Space-separated keywords are AND-ed across title, Session
+  ID, content (`ctx.sessions.search` per keyword) and zone names; matches are
+  highlighted and content hits show a snippet under the title.
+- **Rollback copy.** The Host copies the previous state to `state.prev.json`
+  before every write.
+
+### Changed
+
+- Rows keep a `pointer` cursor on hover; the `grabbing` cursor appears only
+  while a row is pressed or dragged.
+- The footer Native/Zones entry is a self-contained 32px chip matching official
+  footer actions, independent of other plugins' footer CSS.
+- `engines.dsh` widened to `>=0.2.2-rc.5 <0.4.0` (verified on `0.3.0-rc.2`).
+
+### Fixed
+
+- Duplicate `Loose` buckets and duplicated zone trees when several workspaces
+  exist.
+- Footer toggle placement shifting when another plugin (`dsh-all-usage`,
+  `dsh-cost-meter`) changes the footer action row.
+
+### Removed
+
+- The separate import/export header icons; both live in the Actions menu now.
+
 ## [1.0.0] - 2026-11-28
 
 First public release. The plugin had been developed privately as
@@ -75,4 +119,5 @@ Installs upgraded from a pre-1.0 development build keep their data:
   profile before installing `dsh-session-zones`; two bundles cannot occupy
   `sidebar.workspaces` at the same time.
 
+[1.1.0]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.0.0

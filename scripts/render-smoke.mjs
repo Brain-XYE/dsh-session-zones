@@ -114,6 +114,7 @@ const cachedState = {
   ],
   assignments: { 's-1': 'g-csapp' },
   pinnedGroupIds: ['g-course'],
+  sessionOrder: { 'g-csapp': ['s-1'] },
   updatedAt: now,
 }
 
@@ -241,10 +242,12 @@ assert.ok(text.includes('课程学习'), 'top-level group renders')
 assert.ok(text.includes('csapp'), 'subgroup renders')
 assert.ok(text.includes('CSAPP作业'), 'assigned session renders')
 assert.ok(text.includes('天气'), 'loose session renders')
-assert.ok(text.includes('dsh工作区'), 'official workspace row renders')
+assert.ok(!text.includes('dsh工作区'), 'workspaces are no longer tree rows')
 assert.ok(text.includes('LEADING'), 'official leading seat is mounted')
-assert.ok(text.includes('panel.temp'), 'loose bucket renders')
+assert.ok(text.includes('panel.temp'), 'the single global Loose bucket renders')
 assert.ok(!text.includes('dsz-hovercard'), 'the hover card stays closed until hovered')
+assert.ok(code.includes("tt('operate.label')"), 'the Operations entry replaces the import/export icons')
+assert.ok(code.includes('sessionOrder: next.sessionOrder'), 'the save payload must carry sessionOrder')
 
 // Guard the state payload: the Host drops unknown fields, so a save that
 // forgets pinnedGroupIds silently clears every group pin.

@@ -57,6 +57,7 @@ const zh = {
   'action.rename': '重命名',
   'action.delete': '删除',
   'action.cancel': '取消',
+  'action.close': '关闭',
   'toast.conflict': '分区数据已在别处更新，已刷新',
   'toast.imported': '已导入分区数据',
   'toast.invalidImport': '导入文件格式不正确',
@@ -70,6 +71,29 @@ const zh = {
   'hover.unread': '已完成（未读）',
   'hover.idle': '空闲',
   'hover.archived': '已归档',
+  'operate.label': '操作',
+  'operate.export': '导出分区结构（备份）',
+  'operate.import': '导入分区结构（恢复）…',
+  'operate.help': '使用指南',
+  'workspace.menu': '工作区菜单',
+  'workspace.newSessionIn': '新建会话：{name}',
+  'workspace.addLabel': '添加工作区…',
+  'workspace.manage': '管理工作区…',
+  'dialog.workspaces': '工作区',
+  'dialog.workspacesText': '点击 + 在对应工作区新建会话；点击 ⋯ 可重命名或删除工作区。',
+  'dialog.addWorkspace': '添加工作区…',
+  'dialog.pickWorkspace': '选择工作区',
+  'dialog.pickWorkspaceText': '在哪个工作区新建这个对话？',
+  'dialog.importTitle': '导入分区结构',
+  'dialog.importText': '将导入 {groups} 个分区、{assignments} 条归组（其中 {unknown} 条指向当前不存在的会话）。\n这会覆盖当前 {currentGroups} 个分区与 {currentAssignments} 条归组；上一份状态会自动保存在 state.prev.json。',
+  'dialog.importConfirm': '导入',
+  'toast.noWorkspace': '没有可用工作区，请先添加一个',
+  'toast.exported': '已导出分区结构',
+  'search.count': '{n} 个匹配',
+  'search.noMatches': '没有匹配的会话',
+  'search.loading': '搜索中…',
+  'help.title': '使用指南',
+  'help.body': '把侧栏从「工作区 → 会话」改成「分区 → 会话」。\n\n• 新建分区：点顶部 +，或任意分区行的 +。\n• 归组：把会话拖到分区行，或用会话行上的文件夹按钮 / 右键「移到分区…」。\n• 移出：拖到「临时区」，或右键「移出分区」。\n• 置顶：分区行的图钉；置顶会话会同时置顶它所在的分区链。\n• 排序：拖动分区或会话行到目标行的上 / 下边缘（出现横线时松手）；把分区拖到另一个分区中间可变成它的子分区。\n• 搜索：用空格分隔多个关键词，关键词需全部命中，会匹配标题、ID、会话内容与分区名。\n• 备份：右侧「操作」里可导出 / 导入分区结构；升级插件前建议先导出。\n• 原生：底部按钮切回官方侧栏，禁用插件也会恢复官方显示。',
 }
 
 const en = {
@@ -119,6 +143,7 @@ const en = {
   'action.rename': 'Rename',
   'action.delete': 'Delete',
   'action.cancel': 'Cancel',
+  'action.close': 'Close',
   'toast.conflict': 'Zones changed elsewhere; refreshed',
   'toast.imported': 'Zone data imported',
   'toast.invalidImport': 'The imported file is not valid zone data',
@@ -132,25 +157,55 @@ const en = {
   'hover.unread': 'Finished (unread)',
   'hover.idle': 'Idle',
   'hover.archived': 'Archived',
+  'operate.label': 'Actions',
+  'operate.export': 'Export zones (backup)',
+  'operate.import': 'Import zones (restore)…',
+  'operate.help': 'Usage guide',
+  'workspace.menu': 'Workspace menu',
+  'workspace.newSessionIn': 'New session: {name}',
+  'workspace.addLabel': 'Add workspace…',
+  'workspace.manage': 'Manage workspaces…',
+  'dialog.workspaces': 'Workspaces',
+  'dialog.workspacesText': 'Click + to start a session in that workspace; click ⋯ to rename or delete it.',
+  'dialog.addWorkspace': 'Add workspace…',
+  'dialog.pickWorkspace': 'Choose a workspace',
+  'dialog.pickWorkspaceText': 'Which workspace should this session belong to?',
+  'dialog.importTitle': 'Import zones',
+  'dialog.importText': 'This will import {groups} zones and {assignments} assignments ({unknown} of them reference sessions that do not exist here).\nIt replaces the current {currentGroups} zones and {currentAssignments} assignments; the previous state is saved automatically as state.prev.json.',
+  'dialog.importConfirm': 'Import',
+  'toast.noWorkspace': 'No workspace available; add one first',
+  'toast.exported': 'Zones exported',
+  'search.count': '{n} matches',
+  'search.noMatches': 'No matching sessions',
+  'search.loading': 'Searching…',
+  'help.title': 'Usage guide',
+  'help.body': 'Turns the sidebar from "workspace → session" into "zone → session".\n\n• New zone: the + at the top, or the + on any zone row.\n• Assign: drag a session onto a zone, or use the folder button / right-click "Move to zone…".\n• Unassign: drag it to Loose, or right-click "Remove from zone".\n• Pin: the pin on a zone row; pinning a session pins the whole zone chain that contains it.\n• Order: drag a zone or session to the top / bottom edge of a target row (release on the line); drop a zone in the middle of another zone to nest it.\n• Search: separate keywords with spaces; every keyword must match title, id, content or a zone name.\n• Backup: "Actions" contains export / import for the zone structure; export before upgrading the plugin.\n• Native: the footer button restores the official sidebar; disabling the plugin does the same.',
 }
 
 const CSS = `
-[data-dsz-entry]{display:flex;align-items:center;min-width:0}
-.dsz-entry-btn{display:flex;align-items:center;gap:6px;height:28px;max-width:100%;padding:0 8px;border:0;border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px;white-space:nowrap}
+[data-dsz-entry]{display:flex;align-items:center;flex:0 0 auto;min-width:0}
+.dsz-entry-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;height:32px;max-width:100%;padding:0 10px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:10px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px;white-space:nowrap}
 .dsz-entry-btn:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
-.dsz-entry-btn.is-open{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-state-business-primary)}
+.dsz-entry-btn.is-open{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-state-business-primary,#2477b8)}
 .dsz-entry-btn svg{flex:none}
+[data-dsz-entry].is-rail{justify-content:center}
+[data-dsz-entry].is-rail .dsz-entry-btn{width:32px;padding:0}
 .dsz-sync{width:7px;height:7px;border-radius:50%;flex:none;background:var(--dsw-alias-state-success-primary,#2e9e5b)}
 .dsz-sync.is-saving{background:var(--dsw-alias-state-warning-primary,#d9a441)}
 .dsz-sync.is-error{background:var(--dsw-alias-state-error-primary,#d9534f)}
 .dsz-search{display:flex;align-items:center;gap:6px;flex:none;height:30px;margin:0 10px 8px;padding:0 8px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);color:var(--dsw-alias-label-secondary)}
 .dsz-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
-.dsz-group,.dsz-session{display:flex;align-items:center;gap:6px;height:30px;border-radius:var(--dsw-radius-sm);cursor:pointer;user-select:none;white-space:nowrap}
-.dsz-group{font-weight:600}
+.dsz-group,.dsz-session{display:flex;align-items:center;gap:6px;border-radius:var(--dsw-radius-sm);cursor:pointer;user-select:none;white-space:nowrap}
+.dsz-group{height:30px;font-weight:600}
+.dsz-session{min-height:30px;padding-top:2px;padding-bottom:2px;box-sizing:border-box}
 .dsz-group:hover,.dsz-session:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .dsz-session.is-current{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-interactive-bg-hover))}
 .dsz-name,.dsz-session-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .dsz-session-title{font-weight:400;font-size:12.5px;color:var(--dsw-alias-label-primary)}
+.dsz-session-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.dsz-session-main .dsz-session-title{flex:none;width:100%}
+.dsz-session-snippet{font-size:10.5px;line-height:1.35;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+.dsz-hit{color:var(--dsw-alias-state-business-primary,#2477b8);background:transparent;font-weight:600}
 .dsz-count{flex:none;min-width:18px;text-align:right;font-size:11px;color:var(--dsw-alias-label-tertiary)}
 .dsz-time{flex:none;font-size:10.5px;color:var(--dsw-alias-label-caption)}
 .dsz-resting{display:inline-flex;align-items:center;gap:6px;flex:none}
@@ -181,6 +236,13 @@ const CSS = `
 .dsz-dialog{display:flex;flex-direction:column;gap:10px;width:100%;max-width:330px;padding:14px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-lg);background:var(--dsw-specific-sidebar-fill);box-shadow:0 14px 36px rgba(0,0,0,.26)}
 .dsz-dialog-title{font-weight:600;font-size:13px}
 .dsz-dialog-text{margin:0;color:var(--dsw-alias-label-secondary);font-size:12.5px;line-height:1.55}
+.dsz-dialog-text{white-space:pre-line}
+.dsz-dialog.is-wide{max-width:400px}
+.dsz-help{max-height:60vh;overflow:auto;white-space:pre-line;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.65}
+.dsz-ws-list{max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:2px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md)}
+.dsz-ws-item{display:flex;align-items:center;gap:6px;height:32px;padding:0 6px;border-radius:var(--dsw-radius-sm)}
+.dsz-ws-item:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .dsz-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
 .dsz-text-input{width:100%;box-sizing:border-box;height:32px;padding:0 8px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);outline:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
 .dsz-text-input:focus{border-color:var(--dsw-alias-state-business-primary,#247bbf);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary,#247bbf)}
@@ -201,12 +263,17 @@ const CSS = `
 .dsz-toast{position:absolute;left:10px;right:10px;bottom:10px;z-index:8;padding:8px 10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-label-primary,#222);color:var(--dsw-specific-sidebar-fill,#fff);font-size:12px;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,.2)}
 .dsz-browser{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;max-height:100cqh;box-sizing:border-box;color:var(--dsw-alias-label-primary);font-size:13px}
 .dsz-bhead{display:flex;align-items:center;gap:4px;flex:none;height:36px;padding:0 2px 0 4px}
-.dsz-btitle{flex:1;min-width:0;font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dsz-btitle-btn{display:flex;align-items:center;gap:2px;flex:1;min-width:0;height:28px;padding:0 4px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}
+.dsz-btitle-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-btitle-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .dsz-bscroll{flex:1;min-height:0;overflow:auto;padding:0 2px 8px}
-.dsz-wsnode{display:flex;flex-direction:column}
-.dsz-wsrow{display:flex;align-items:center;gap:6px;height:30px;padding:0 4px;border-radius:var(--dsw-radius-sm);cursor:pointer;user-select:none;font-weight:600;white-space:nowrap}
-.dsz-wsrow:hover{background:var(--dsw-alias-interactive-bg-hover)}
-.dsz-wsname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dsz-search-count{flex:none;font-size:10.5px;color:var(--dsw-alias-label-tertiary);white-space:nowrap}
+.dsz-search-clear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}
+.dsz-search-clear:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dsz-drop-line{position:fixed;z-index:80;height:2px;border-radius:1px;background:var(--dsw-alias-state-business-primary,#2477b8);pointer-events:none;box-shadow:0 0 0 1px var(--dsw-specific-sidebar-fill,transparent)}
+.dsz-group.is-drop-into,.dsz-session.is-drop-into{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-interactive-bg-hover));outline:1px dashed var(--dsw-alias-state-business-primary,#2477b8);outline-offset:-1px}
+.dsz-group.is-dragging,.dsz-session.is-dragging{opacity:.45}
+.dsz-group.is-pressed,.dsz-session.is-pressed,.dsz-group.is-dragging,.dsz-session.is-dragging{cursor:grabbing}
 .dsz-menu-slot{display:inline-flex;align-items:center;justify-content:center;flex:none}
 .dsz-pin-mark{flex:none;color:var(--dsw-alias-label-tertiary)}
 .dsz-leading-seat{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none}
@@ -376,7 +443,7 @@ function makeEntry(ctx, mode) {
     const label = groupMode ? tt('footer.native') : tt('footer.label')
     const title = groupMode ? tt('footer.toNative') : tt('footer.toGroups')
 
-    return h('div', { className: 'dsz-entry', 'data-dsz-entry': '' },
+    return h('div', { className: 'dsz-entry' + (wide ? '' : ' is-rail'), 'data-dsz-entry': '' },
       h('button', {
         type: 'button',
         className: 'dsz-entry-btn' + (groupMode ? ' is-open' : ''),
@@ -477,12 +544,65 @@ function MoveDialog({ tt, forest, currentGroupId, onPick, onCancel }) {
   )
 }
 
-function DialogShell({ title, children, onCancel }) {
+function WorkspacesDialog({ tt, workspaces, onNewSession, onAdd, onMenu, onCancel }) {
+  return h(DialogShell, { title: tt('dialog.workspaces'), onCancel },
+    h('p', { className: 'dsz-dialog-text' }, tt('dialog.workspacesText')),
+    h('div', { className: 'dsz-ws-list' },
+      workspaces.map(workspace => h('div', { key: workspace.workspaceId, className: 'dsz-ws-item' },
+        h(IconFolder, { size: 15 }),
+        h('span', { className: 'dsz-ws-name', title: workspace.path }, workspace.title),
+        h(IconButton, {
+          label: tt('browser.newSession'),
+          icon: h(IconPlus, { size: 14 }),
+          onClick: () => onNewSession(workspace.workspaceId),
+        }),
+        h(IconButton, {
+          label: tt('browser.workspaceMenu'),
+          icon: h(IconMore, { size: 14 }),
+          onClick: (event) => onMenu(workspace, event.currentTarget),
+        }),
+      )),
+    ),
+    h('div', { className: 'dsz-dialog-actions' },
+      h('button', { type: 'button', className: 'dsz-btn', onClick: onCancel }, tt('action.cancel')),
+      h('button', { type: 'button', className: 'dsz-btn is-primary', onClick: onAdd }, tt('dialog.addWorkspace')),
+    ),
+  )
+}
+
+function PickWorkspaceDialog({ tt, workspaces, onPick, onCancel }) {
+  return h(DialogShell, { title: tt('dialog.pickWorkspace'), onCancel },
+    h('p', { className: 'dsz-dialog-text' }, tt('dialog.pickWorkspaceText')),
+    h('div', { className: 'dsz-move-list' },
+      workspaces.map(workspace => h('button', {
+        key: workspace.workspaceId,
+        type: 'button',
+        className: 'dsz-move-row',
+        title: workspace.path,
+        onClick: () => onPick(workspace.workspaceId),
+      }, h(IconFolder, { size: 14 }), h('span', { className: 'dsz-ws-name' }, workspace.title))),
+    ),
+    h('div', { className: 'dsz-dialog-actions' },
+      h('button', { type: 'button', className: 'dsz-btn', onClick: onCancel }, tt('action.cancel')),
+    ),
+  )
+}
+
+function HelpDialog({ tt, onClose }) {
+  return h(DialogShell, { title: tt('help.title'), onCancel: onClose, wide: true },
+    h('div', { className: 'dsz-help' }, tt('help.body')),
+    h('div', { className: 'dsz-dialog-actions' },
+      h('button', { type: 'button', className: 'dsz-btn is-primary', onClick: onClose }, tt('action.close')),
+    ),
+  )
+}
+
+function DialogShell({ title, children, onCancel, wide }) {
   return h('div', {
     className: 'dsz-dialog-mask',
     onMouseDown: event => { if (event.target === event.currentTarget) onCancel() },
   },
-    h('div', { className: 'dsz-dialog', role: 'dialog', 'aria-modal': true, 'aria-label': title },
+    h('div', { className: 'dsz-dialog' + (wide ? ' is-wide' : ''), role: 'dialog', 'aria-modal': true, 'aria-label': title },
       h('div', { className: 'dsz-dialog-title' }, title),
       children,
     ),
@@ -561,13 +681,24 @@ function buildCatalog(wsSnap, sessSnap) {
   return rows
 }
 
-function sortRows(rows) {
+function sortRows(rows, orderIndex) {
   rows.sort((left, right) => {
     if (left.pinnedRank !== right.pinnedRank) return left.pinnedRank - right.pinnedRank
+    if (orderIndex) {
+      const leftRank = orderIndex.has(left.id) ? orderIndex.get(left.id) : -1
+      const rightRank = orderIndex.has(right.id) ? orderIndex.get(right.id) : -1
+      if (leftRank !== rightRank) return leftRank - rightRank
+    }
     if (left.updatedAt !== right.updatedAt) return right.updatedAt - left.updatedAt
     return left.title.localeCompare(right.title, 'zh')
   })
   return rows
+}
+
+/** Turn a stored container order into a lookup map for sortRows. */
+function orderIndex(list) {
+  if (!Array.isArray(list) || list.length === 0) return null
+  return new Map(list.map((id, position) => [id, position]))
 }
 
 function flattenForest(forest) {
@@ -650,6 +781,7 @@ function saveCache(state) {
     groups: state.groups,
     assignments: state.assignments,
     pinnedGroupIds: state.pinnedGroupIds ?? [],
+    sessionOrder: state.sessionOrder ?? {},
     updatedAt: state.updatedAt ?? 0,
   })
 }
@@ -717,10 +849,18 @@ function IconSearch(props) {
   return svg(['M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z', 'm16 16 4 4'], props.size, props.className)
 }
 
+function IconClose(props) {
+  return svg(['M6 6l12 12', 'M18 6 6 18'], props.size, props.className)
+}
+
 function IconDownload(props) {
   return svg(['M12 4v10', 'm8 10 4 4 4-4', 'M5 19h14'], props.size, props.className)
 }
 
 function IconUpload(props) {
   return svg(['M12 20V10', 'm8 14 4-4 4 4', 'M5 5h14'], props.size, props.className)
+}
+
+function IconSliders(props) {
+  return svg(['M4 7h9', 'M17 7h3', 'M15 5v4', 'M4 17h3', 'M11 17h9', 'M11 15v4'], props.size, props.className)
 }

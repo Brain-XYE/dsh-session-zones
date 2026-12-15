@@ -1,15 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  LOOSE_ID,
   MAX_DEPTH,
+  applyGroupOrder,
   buildForest,
   descendantIds,
   emptyState,
   groupCounts,
   groupPath,
+  insertRelative,
   normalizeName,
+  parseSearchTokens,
   pruneAssignments,
   validateState,
+  withoutSessionFromOrder,
   wouldCycle,
 } from '../src/pure.mjs'
 
@@ -174,4 +179,76 @@ test('groupCounts includes descendants', () => {
 test('normalizeName collapses whitespace', () => {
   assert.equal(normalizeName('  a\t b\nc '), 'a b c')
   assert.equal(normalizeName(undefined), '')
+})
+
+test('empty state carries an empty session order', () => {
+  assert.deepEqual(emptyState().sessionOrder, {})
+  assert.deepEqual(validateState(emptyState()).state.sessionOrder, {})
+})
+
+test('sessionOrder is validated, pruned and de-duplicated', () => {
+  const groups = [
+    { id: 'a', name: 'A', parentId: null, order: 0 },
+    { id: 'b', name: 'B', parentId: 'a', order: 0 },
+  ]
+  const checked = validateState({
+    version: 1,
+    groups,
+    assignments: { s1: 'b', s2: 'a' },
+    sessionOrder: {
+      a: ['s2', 's1', 's2'],
+      gone: ['s9'],
+      [LOOSE_ID]: ['s3'],
+    },
+  })
+  assert.equal(checked.ok, true)
+  assert.deepEqual(checked.state.sessionOrder, { a: ['s2', 's1'], [LOOSE_ID]: ['s3'] })
+  assert.equal(validateState({ version: 1, groups, assignments: {}, sessionOrder: [] }).ok, false)
+  assert.equal(validateState({ version: 1, groups, assignments: {}, sessionOrder: { a: 's1' } }).ok, false)
+  assert.equal(validateState({ version: 1, groups, assignments: {}, sessionOrder: { a: [1] } }).ok, false)
+})
+
+test('search tokens split on whitespace, lower-case, de-duplicate and cap at five', () => {
+  assert.deepEqual(parseSearchTokens('  无人机　侦察  无人机 '), ['无人机', '侦察'])
+  assert.deepEqual(parseSearchTokens(''), [])
+  assert.deepEqual(parseSearchTokens('a b c d e f g'), ['a', 'b', 'c', 'd', 'e'])
+})
+
+test('insertRelative moves an id before or after a target', () => {
+  assert.deepEqual(insertRelative(['a', 'b', 'c'], 'c', 'b', 'before'), ['a', 'c', 'b'])
+  assert.deepEqual(insertRelative(['a', 'b', 'c'], 'a', 'b', 'after'), ['b', 'a', 'c'])
+  assert.deepEqual(insertRelative(['a', 'b'], 'c', 'a', 'before'), ['c', 'a', 'b'])
+  assert.equal(insertRelative(['a', 'b'], 'a', 'a', 'before'), null)
+  assert.equal(insertRelative(['a', 'b'], 'a', 'missing', 'after'), null)
+})
+
+test('applyGroupOrder re-parents and renumbers the destination siblings', () => {
+  const groups = [
+    { id: 'p', name: 'P', parentId: null, order: 0 },
+    { id: 'x', name: 'X', parentId: null, order: 1 },
+    { id: 'y', name: 'Y', parentId: null, order: 2 },
+  ]
+  // Move y into p as its child.
+  const nested = applyGroupOrder(groups, 'y', 'p', ['y'])
+  assert.deepEqual(nested.map(group => [group.id, group.parentId, group.order]), [
+    ['p', null, 0],
+    ['x', null, 1],
+    ['y', 'p', 0],
+  ])
+  // Reorder top-level siblings: p, x, y -> y, p, x.
+  const reordered = applyGroupOrder(groups, 'y', null, ['y', 'p', 'x'])
+  assert.deepEqual(reordered.map(group => [group.id, group.parentId, group.order]), [
+    ['p', null, 1],
+    ['x', null, 2],
+    ['y', null, 0],
+  ])
+  assert.equal(applyGroupOrder(groups, 'y', 'p', ['y', 'missing']), null)
+  assert.equal(applyGroupOrder(groups, 'y', 'gone', ['y']), null)
+})
+
+test('withoutSessionFromOrder drops a session from every container', () => {
+  assert.deepEqual(withoutSessionFromOrder({ a: ['s1', 's2'], [LOOSE_ID]: ['s3'] }, 's1'), {
+    a: ['s2'],
+    [LOOSE_ID]: ['s3'],
+  })
 })

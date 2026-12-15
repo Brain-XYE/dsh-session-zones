@@ -10,7 +10,7 @@
 
 [![ci](https://github.com/Brain-XYE/dsh-session-zones/actions/workflows/ci.yml/badge.svg)](https://github.com/Brain-XYE/dsh-session-zones/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2477b8.svg)](LICENSE)
-[![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-2477b8.svg)](#兼容性)
+[![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-2477b8.svg)](#兼容性)
 [![依赖](https://img.shields.io/badge/runtime%20dependencies-0-2e9e5b.svg)](package.json)
 
 [English](README.md) · 简体中文
@@ -73,25 +73,27 @@ DeepSeek Harness 里每个会话属于一个工作区，而工作区只有一层
 
 | | |
 | --- | --- |
-| **可嵌套分区** | 最深 32 层；从分区行的 `+`、工作区行的 `+`、工作区右键菜单或标题栏按钮创建。空分区也是一等公民。 |
-| **级联置顶** | 一级分区置顶后排在工作区首位；嵌套分区置顶后排在同级首位；置顶某个会话会自动置顶它所在的整条分区链。 |
-| **临时区** | 所有未归组会话落在这里；把会话拖到临时区即移出分区。 |
+| **可嵌套分区** | 最深 32 层；从分区行的 `+`、标题栏 `+` 或工作区菜单创建。空分区也是一等公民。 |
+| **级联置顶** | 一级分区置顶后排在顶层首位；嵌套分区置顶后排在同级首位；置顶某个会话会自动置顶它所在的整条分区链。置顶行始终排在同级未置顶行之前。 |
+| **全局单树** | 有多个工作区时，分区仍然只有一棵树，且只有一个「临时区」收纳所有工作区的未归组会话。点击工作区标题可打开菜单：新建会话、添加 / 管理工作区。 |
+| **拖动排序** | 把会话拖到另一会话行的上 / 下半部即插到该位置（可跨分区）；把分区拖到另一分区行的上 / 下边缘可同级排序并移动父级，拖到中间则成为它的子分区。插入线、虚线落点提示清晰可见。 |
 | **原生行** | 从 slot ledger 复挂 `sidebar.session.row.leading` / `trailing` 与 `sidebar.workspaces.session.row.action` 的占用者，官方置顶/归档按钮、定时任务角标、`dsh-cost-meter` 的费用角标都能继续显示。 |
 | **原生菜单** | 右键与 `…` 打开真正的 `ctx.contextMenus`；本插件只追加「移到分区…」「移出分区」「新建顶层分区」「在此工作区新建对话」。 |
 | **悬停卡** | 停留 800 ms 后显示标题、工作目录、相对时间、`sidebar.session.row.hover` 的占用者（费用明细）与状态行。 |
-| **搜索** | 标题与 Session ID 即时过滤；会话内容走 Host 自己的 `ctx.sessions.search`。 |
-| **归档筛选、导入导出** | 不离开树就能处理归档会话；分区数据可整份备份或迁移。 |
+| **关键词搜索** | 空格分隔多个关键词（全部命中）同时匹配标题、Session ID、会话内容与分区名；标题/ID 即时，内容约 250 ms 后出现并在标题下显示摘要。 |
+| **归档筛选与备份** | 不离开树就能处理归档会话；「操作」菜单导入 / 导出分区结构，导入前有预览，Host 自动保留上一份 `state.prev.json`。 |
+| **内置帮助** | 「操作」菜单里附带一份精简使用指南，不必另翻文档。 |
 | **一键切回** | 底部按钮释放槽位注册，官方浏览器原样回来；禁用插件效果相同。 |
 | **安全的状态** | 原子写入、`revision` 乐观锁（落后方收到 409 后刷新）、坏文件隔离、Host 路由不可用时只读缓存。 |
 
 ## 安装
 
-要求：DeepSeek Harness Desktop `0.2.2-rc.5` 或更新的 0.2.x；运行它的机器上 Node 22+。
+要求：DeepSeek Harness Desktop `0.2.2-rc.5` 或更新版本（已在 `0.3.0-rc.2` 实测）；运行它的机器上 Node 22+。
 
 ### 用发布包（推荐）
 
 1. 从 [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases) 下载
-   `dsh-session-zones-1.0.0.tgz`。
+   `dsh-session-zones-1.1.0.tgz`。
 2. 解压到一个长期保留的目录，例如 `%USERPROFILE%\dsh-plugins\dsh-session-zones`。
    压缩包解开是 `package/` 目录，**那个含 `package.json` 的目录**才是插件目录。
 3. 在 DSH 里打开 **设置 → 插件**，添加本地插件/包，选中该目录。
@@ -116,17 +118,24 @@ git clone https://github.com/Brain-XYE/dsh-session-zones.git
 
 ## 使用
 
-- **新建**：分区行的 `+` 提供「新建子分区 / 在此分区新建对话」；工作区行的 `+` 提供
-  「新建顶层分区 / 在此工作区新建对话」；工作区右键菜单同样提供这两项。
+- **工作区**：点标题栏里的「工作区」按钮：可在任意工作区新建会话、添加工作区，
+  或打开工作区管理（新建会话、添加、官方的重命名/删除菜单）。
+- **新建**：标题栏 `+` 新建顶层分区；分区行的 `+` 提供「新建子分区 / 在此分区新建对话」。
+  在分区里新建会话会使用当前会话所在的工作区；有多个工作区时会让你选择。
 - **归组**：把会话拖到分区行，或用行内文件夹按钮 / 右键「移到分区…」。拖到「临时区」即移出。
 - **置顶**：分区行上的图钉按钮；置顶是分层的，一级排工作区首位，嵌套排同级首位。
 - **改名 / 删除**：悬停分区行。删除分区会把里面的会话（含子分区里的）移到临时区，
   **不会删除任何会话**。
-- **查找**：搜索框输入即可（标题即时，内容约 250 ms 后出现）。
+- **排序**：把会话拖到另一会话行的上/下半部即插到该位置（跨分区时同时改归属）；
+  把分区拖到另一分区行的上/下边缘可同级排序并移动父级，拖到中间则成为它的子分区。
+  虚线框表示「放到里面」，2px 横线表示插入位置。
+- **查找**：用空格分隔多个关键词，全部命中才显示；同时匹配标题、Session ID、内容和
+  分区名。标题/ID 即时，内容约 250 ms 后出现并在标题下显示摘要。
 - **归档**：标题栏「显示已归档」会加一个扁平归档区；归档动作仍由官方菜单执行。
-- **备份**：导入/导出按钮读写的 JSON 与 Host 存的完全一致。
+- **备份 / 帮助**：标题栏最右的「操作」菜单可导出 / 导入与 Host 相同的 JSON
+  （导入前有预览），以及打开内置使用指南。
 
-启动布局是确定的：工作区与临时区展开，所有分区与归档区折叠。手动展开只在当前窗口有效。
+启动布局是确定的：临时区展开，所有分区与归档区折叠。手动展开只在当前窗口有效。
 
 ## 明确不做
 
@@ -143,11 +152,12 @@ git clone https://github.com/Brain-XYE/dsh-session-zones.git
 $DSH_HOME/storages/dsh-session-zones/state.json     # 默认 ~/.dsh/…
 ```
 
-内容只有分区名、父子关系、顺序、置顶顺序和 `sessionId → zoneId` 映射。没有对话正文、
-没有文件路径、没有凭据。
+内容只有分区名、父子关系、顺序、置顶顺序、`sessionId → zoneId` 映射以及可选的
+`sessionOrder` 手动排序表。没有对话正文、没有文件路径、没有凭据。
 
 - 写入是原子的（`tmp` + `rename`）且串行；落后的写入者收到 `409` 后刷新，而不是覆盖。
 - 坏文件会被改名成 `state.corrupt-<时间戳>.json`，插件以空状态启动，不会卡住 DSH。
+- Host 在替换状态文件前会把它复制成 `state.prev.json`，保留一份回滚副本。
 - 窗口里有 `localStorage` 缓存（`dsh.session-zones.cache.v1` 与 `.view.v1`），
   Host 路由抖动时树还在。
 - 卸载不会删状态文件；想彻底清空就删掉那个目录。
@@ -156,9 +166,10 @@ $DSH_HOME/storages/dsh-session-zones/state.json     # 默认 ~/.dsh/…
 
 | 面 | 状态 |
 | --- | --- |
-| DSH Desktop `0.2.2-rc.5` | 已测（开发与验收基线） |
-| DSH Desktop `0.2.x` ≥ 0.2.2-rc.5 | 预期可用，未逐个版本实测 |
-| DSH `0.3.x` | 超出范围 —— 槽位契约可能变化 |
+| DSH Desktop `0.3.0-rc.2` | 已测（当前基线） |
+| DSH Desktop `0.2.2-rc.5` | 已测（上一基线） |
+| DSH Desktop `0.2.2-rc.5` – `0.3.x` | 范围内；中间版本未逐个实测 |
+| DSH `0.4.x` | 超出范围 —— 需重新核对槽位契约 |
 | Node | ≥ 22（客户端是普通 ES2020 级 JavaScript） |
 | `dsh-cost-meter` | 可共存：行内费用角标（`row.action`）+ 悬停卡费用明细 |
 | `dsh-all-usage`、`dshmarket` | 无槽位重叠，可共存 |
@@ -176,6 +187,7 @@ $DSH_HOME/storages/dsh-session-zones/state.json     # 默认 ~/.dsh/…
 | 安装后侧栏是空的 | Host 半还没加载，重启 Desktop。 |
 | 显示「未同步」 | Host 路由不可达（通常是版本不匹配）。面板会继续用缓存工作，按 `Ctrl+Shift+I` 搜 `session-zones`。 |
 | 改动后置顶丢了 | 1.0.0 已修；从任意 0.1.x 升级。 |
+| 分区重复 / 每个工作区各有一个临时区 | 1.1.0 已改为全局单树 + 唯一临时区；升级即可。 |
 | 树里少了会话 | 子智能体会话按要求隐藏；归档会话需要打开「显示已归档」；未注册工作区的会话在「临时区」。 |
 | 想重来 | 关闭 DSH 后删除 `$DSH_HOME/storages/dsh-session-zones/`。 |
 
@@ -191,7 +203,7 @@ npm run verify    # build + 语法检查 + 单元测试 + smoke 测试
 | --- | --- |
 | `npm run build` | 把 `src/*` 拼成 `lib/client.js` |
 | `npm run check` | 对两个产物跑 `node --check` |
-| `npm test` | 纯模型 16 例 + Host 路由 4 例 |
+| `npm test` | 纯模型 22 例 + Host 路由 5 例 |
 | `npm run smoke` | Module Loader 注册检查 + 用 hook 垫片真渲染一次侧栏 |
 
 客户端是手写的 classic script，通过 `window.__ModuleLoader__` 注册，只 `require('react')`。

@@ -12,6 +12,10 @@ export const MAX_ASSIGNMENTS = 5000
 export const MAX_DEPTH = 32
 export const MAX_NAME_LENGTH = 60
 export const MAX_ID_LENGTH = 64
+/** Container id used for sessions that are not assigned to any zone. */
+export const LOOSE_ID = '__loose__'
+/** Upper bound of whitespace-separated search keywords. */
+export const MAX_SEARCH_TOKENS = 5
 
 /** A fresh, empty state. */
 export function emptyState() {
@@ -21,6 +25,7 @@ export function emptyState() {
     groups: [],
     assignments: {},
     pinnedGroupIds: [],
+    sessionOrder: {},
     updatedAt: 0,
   }
 }
@@ -102,6 +107,7 @@ export function validateState(raw) {
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return invalid('invalid group row')
     const id = typeof input.id === 'string' ? input.id.trim() : ''
     if (id === '' || id.length > MAX_ID_LENGTH) return invalid('invalid group id')
+    if (id === LOOSE_ID) return invalid('group id is reserved')
     if (ids.has(id)) return invalid(`duplicate group id: ${id}`)
     ids.add(id)
     const name = normalizeName(input.name)
@@ -155,6 +161,42 @@ export function validateState(raw) {
     return invalid(`too many assignments (max ${MAX_ASSIGNMENTS})`)
   }
 
+  // Optional manual session order, keyed by container (a zone id or LOOSE_ID).
+  // Unknown containers are pruned (a zone was removed); a session may only be
+  // listed once, so a stale copy in another container is ignored.
+  const rawSessionOrder = raw.sessionOrder
+  if (rawSessionOrder !== undefined && rawSessionOrder !== null
+    && (typeof rawSessionOrder !== 'object' || Array.isArray(rawSessionOrder))) {
+    return invalid('sessionOrder must be an object')
+  }
+  const sessionOrder = {}
+  const orderedSessions = new Set()
+  let orderedTotal = 0
+  for (const [containerId, list] of Object.entries(rawSessionOrder ?? {})) {
+    if (containerId === '__proto__' || containerId === 'constructor' || containerId === 'prototype') {
+      return invalid('invalid container id in sessionOrder')
+    }
+    if (containerId !== LOOSE_ID && !ids.has(containerId)) continue
+    if (!Array.isArray(list)) return invalid(`invalid sessionOrder list for ${containerId}`)
+    const order = []
+    for (const sessionId of list) {
+      if (typeof sessionId !== 'string' || sessionId === '' || sessionId.length > 200) {
+        return invalid('invalid session id in sessionOrder')
+      }
+      if (sessionId === '__proto__' || sessionId === 'constructor' || sessionId === 'prototype') {
+        return invalid('invalid session id in sessionOrder')
+      }
+      if (orderedSessions.has(sessionId)) continue
+      orderedSessions.add(sessionId)
+      order.push(sessionId)
+      orderedTotal += 1
+      if (orderedTotal > MAX_ASSIGNMENTS) {
+        return invalid(`too many ordered sessions (max ${MAX_ASSIGNMENTS})`)
+      }
+    }
+    if (order.length > 0) sessionOrder[containerId] = order
+  }
+
   const pinnedGroupIds = []
   if (raw.pinnedGroupIds !== undefined && raw.pinnedGroupIds !== null) {
     if (!Array.isArray(raw.pinnedGroupIds)) return invalid('pinnedGroupIds must be an array')
@@ -172,7 +214,7 @@ export function validateState(raw) {
   const updatedAt = Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
   return {
     ok: true,
-    state: { version: STATE_VERSION, revision, groups, assignments, pinnedGroupIds, updatedAt },
+    state: { version: STATE_VERSION, revision, groups, assignments, pinnedGroupIds, sessionOrder, updatedAt },
   }
 }
 
@@ -232,4 +274,64 @@ export function groupCounts(roots, assignments, sessionIds) {
   }
   for (const root of roots) walk(root)
   return counts
+}
+
+/**
+ * Split a search box value into lower-cased, de-duplicated keywords. Whitespace
+ * (ASCII and full-width) separates keywords; at most MAX_SEARCH_TOKENS are used.
+ */
+export function parseSearchTokens(query) {
+  if (typeof query !== 'string') return []
+  const tokens = []
+  for (const part of query.toLocaleLowerCase().split(/[\s\u3000]+/)) {
+    const token = part.trim()
+    if (token === '' || tokens.includes(token)) continue
+    tokens.push(token)
+    if (tokens.length >= MAX_SEARCH_TOKENS) break
+  }
+  return tokens
+}
+
+/**
+ * Return a copy of `list` with `movedId` placed before or after `targetId`.
+ * The moved id is removed from its old position first. `null` means the target
+ * is missing or is the moved id itself.
+ */
+export function insertRelative(list, movedId, targetId, place) {
+  if (movedId === targetId) return null
+  const next = list.filter(id => id !== movedId)
+  const at = next.indexOf(targetId)
+  if (at < 0) return null
+  next.splice(place === 'before' ? at : at + 1, 0, movedId)
+  return next
+}
+
+/**
+ * Apply a new sibling order to groups and re-parent `draggedId` when given.
+ * `orderedIds` lists every sibling under the destination parent in its new
+ * order; groups not in the list keep their order value.
+ */
+export function applyGroupOrder(groups, draggedId, targetParentId, orderedIds) {
+  const known = new Set(groups.map(group => group.id))
+  if (!orderedIds.includes(draggedId)) return null
+  for (const id of orderedIds) if (!known.has(id)) return null
+  if (targetParentId !== null && !known.has(targetParentId)) return null
+  const index = new Map(orderedIds.map((id, position) => [id, position]))
+  return groups.map(group => {
+    if (group.id === draggedId) {
+      return { ...group, parentId: targetParentId, order: index.get(group.id) ?? group.order }
+    }
+    if (index.has(group.id)) return { ...group, order: index.get(group.id) }
+    return group
+  })
+}
+
+/** Remove a session from every container's manual order (after a move). */
+export function withoutSessionFromOrder(orderMap, sessionId) {
+  const out = {}
+  for (const [containerId, list] of Object.entries(orderMap ?? {})) {
+    const next = list.filter(id => id !== sessionId)
+    if (next.length > 0) out[containerId] = next
+  }
+  return out
 }

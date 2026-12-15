@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Session Zones",
-    "description": "Turns the sidebar into a workspace → arbitrary-depth zones → sessions tree. Switch back to Native or disable the plugin to restore the official browser; sessions and workspaces are never modified.",
+    "description": "Turns the sidebar into a zones → sessions tree (workspaces move into the header menu), with keyword search and drag ordering. Switch back to Native or disable the plugin to restore the official browser; sessions and workspaces are never modified.",
     "detail": "docs/DETAIL.md"
   }
 }

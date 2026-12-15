@@ -61,13 +61,19 @@ function SessionGroupsBrowser({
   const [sync, setSync] = useState('loading')
   const [loaded, setLoaded] = useState(false)
   const [query, setQuery] = useState('')
-  const [searchIds, setSearchIds] = useState(() => new Set())
+  const [contentHits, setContentHits] = useState(() => new Map())
+  const [searching, setSearching] = useState(false)
   const [view, setView] = useState(() => loadView())
   const viewRef = useRef(view)
   const [dialog, setDialog] = useState(null)
   const [menu, setMenu] = useState(null)
   const [toast, setToast] = useState(null)
   const [hoverCard, setHoverCard] = useState(null)
+  const [dropMark, setDropMark] = useState(null)
+  const [dragInfo, setDragInfo] = useState(null)
+  const [pressed, setPressed] = useState(null)
+  const dragRef = useRef(null)
+  const searchSeq = useRef(0)
   const hoverTimer = useRef(0)
   const toastTimer = useRef(0)
   const timerRef = useRef(0)
@@ -118,6 +124,7 @@ function SessionGroupsBrowser({
             // Host validate the payload as "no pins" and echo that back, wiping
             // every pin after the next save.
             pinnedGroupIds: next.pinnedGroupIds ?? [],
+            sessionOrder: next.sessionOrder ?? {},
           },
         }),
       })
@@ -160,6 +167,7 @@ function SessionGroupsBrowser({
       ...previous,
       groups: previous.groups.map(group => ({ ...group })),
       assignments: { ...previous.assignments },
+      sessionOrder: { ...(previous.sessionOrder ?? {}) },
     }
     const checked = validateState(mutator(draft))
     if (!checked.ok) {
@@ -237,22 +245,51 @@ function SessionGroupsBrowser({
   }, [dialog, menu])
 
   useEffect(() => {
-    const text = query.trim()
-    if (text.length < 2 || typeof ctx.sessions?.search !== 'function') {
-      setSearchIds(new Set())
+    const onUp = () => setPressed(null)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    return () => {
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+    }
+  }, [])
+
+  useEffect(() => {
+    const tokens = parseSearchTokens(query)
+    if (tokens.length === 0 || typeof ctx.sessions?.search !== 'function') {
+      searchSeq.current += 1
+      setContentHits(new Map())
+      setSearching(false)
       return
     }
     const controller = new AbortController()
+    const seq = ++searchSeq.current
+    setSearching(true)
     const timer = setTimeout(() => {
-      ctx.sessions.search(text, controller.signal)
+      Promise.all(tokens.map(token => ctx.sessions.search(token, controller.signal)
         .then((result) => {
-          if (controller.signal.aborted) return
           const items = result && result.ok === true ? result.value?.items : null
-          setSearchIds(new Set(Array.isArray(items)
-            ? items.map(item => item.sessionId).filter(Boolean)
-            : []))
+          return [token, Array.isArray(items) ? items : []]
         })
-        .catch(() => { if (!controller.signal.aborted) setSearchIds(new Set()) })
+        .catch(() => [token, []])))
+        .then((pairs) => {
+          if (controller.signal.aborted || seq !== searchSeq.current) return
+          const map = new Map()
+          for (const [token, items] of pairs) {
+            const ids = new Set()
+            const snippets = new Map()
+            for (const item of items) {
+              if (!item || typeof item.sessionId !== 'string') continue
+              ids.add(item.sessionId)
+              if (typeof item.snippet === 'string' && item.snippet !== '' && !snippets.has(item.sessionId)) {
+                snippets.set(item.sessionId, item.snippet)
+              }
+            }
+            map.set(token, { ids, snippets })
+          }
+          setContentHits(map)
+          setSearching(false)
+        })
     }, 250)
     return () => {
       clearTimeout(timer)
@@ -272,38 +309,108 @@ function SessionGroupsBrowser({
     return map
   }, [wsSnap.items])
 
-  const workspaceViews = useMemo(() => (wsSnap.items ?? []).map(workspace => {
-    const rows = catalog.filter(row => !row.archived && workspaceOf.get(row.id) === workspace.workspaceId)
-    const byGroup = new Map()
+  // One global tree: every zone once, and one Loose bucket holding the
+  // unassigned sessions of every workspace.
+  const activeRows = useMemo(() => catalog.filter(row => !row.archived), [catalog])
+  const sessionOrder = state.sessionOrder ?? {}
+  const byGroup = useMemo(() => {
+    const map = new Map()
     const loose = []
-    for (const row of rows) {
+    for (const row of activeRows) {
       const groupId = state.assignments[row.id]
       if (groupId !== undefined && groupIds.has(groupId)) {
-        const list = byGroup.get(groupId) ?? []
+        const list = map.get(groupId) ?? []
         list.push(row)
-        byGroup.set(groupId, list)
+        map.set(groupId, list)
       } else {
         loose.push(row)
       }
     }
-    for (const list of byGroup.values()) sortRows(list)
-    sortRows(loose)
-    return {
-      workspace,
-      rows,
-      byGroup,
-      loose,
-      counts: groupCounts(forest, state.assignments, rows.map(row => row.id)),
-    }
-  }), [wsSnap.items, catalog, workspaceOf, state.assignments, groupIds, forest])
-
+    for (const [groupId, list] of map) sortRows(list, orderIndex(sessionOrder[groupId]))
+    sortRows(loose, orderIndex(sessionOrder[LOOSE_ID]))
+    return { map, loose }
+  }, [activeRows, state.assignments, groupIds, sessionOrder])
+  const counts = useMemo(
+    () => groupCounts(forest, state.assignments, activeRows.map(row => row.id)),
+    [forest, state.assignments, activeRows],
+  )
   const archivedRows = useMemo(() => sortRows(catalog.filter(row => row.archived)), [catalog])
-  const totalSessions = catalog.filter(row => !row.archived).length
   const leadingSeats = useMemo(() => readSeats(ctx, 'sidebar.session.row.leading'), [ctx, seatRevision])
   const trailingSeats = useMemo(() => readSeats(ctx, 'sidebar.session.row.trailing'), [ctx, seatRevision])
   const rowActionSeats = useMemo(() => readSeats(ctx, 'sidebar.workspaces.session.row.action'), [ctx, seatRevision])
   const hoverSeats = useMemo(() => readSeats(ctx, 'sidebar.session.row.hover'), [ctx, seatRevision])
-  const q = query.trim().toLocaleLowerCase()
+  const searchTokens = useMemo(() => parseSearchTokens(query), [query])
+  const tempLabel = tt('panel.temp')
+  const groupNameMatches = useCallback((name) => {
+    if (searchTokens.length === 0) return false
+    const lower = String(name).toLocaleLowerCase()
+    return searchTokens.every(token => lower.includes(token))
+  }, [searchTokens])
+  const forcedGroupIds = useMemo(() => {
+    if (searchTokens.length === 0) return new Set()
+    const children = new Map()
+    for (const group of state.groups) {
+      const list = children.get(group.parentId) ?? []
+      list.push(group)
+      children.set(group.parentId, list)
+    }
+    const out = new Set()
+    const mark = (group) => {
+      out.add(group.id)
+      for (const child of children.get(group.id) ?? []) mark(child)
+    }
+    for (const group of state.groups) if (groupNameMatches(group.name)) mark(group)
+    return out
+  }, [state.groups, searchTokens, groupNameMatches])
+  const looseForced = groupNameMatches(tempLabel)
+  const containerKeyOf = useCallback((sessionId) => {
+    const assigned = state.assignments[sessionId]
+    return assigned !== undefined && groupIds.has(assigned) ? assigned : LOOSE_ID
+  }, [state.assignments, groupIds])
+  const rowsOfContainer = useCallback((containerKey) => {
+    if (containerKey === LOOSE_ID) return byGroup.loose
+    return byGroup.map.get(containerKey) ?? []
+  }, [byGroup])
+  const matches = useCallback((row) => {
+    if (searchTokens.length === 0) return true
+    const title = row.title.toLocaleLowerCase()
+    const id = row.id.toLocaleLowerCase()
+    return searchTokens.every(token => title.includes(token)
+      || id.includes(token)
+      || (contentHits.get(token)?.ids.has(row.id) ?? false))
+  }, [searchTokens, contentHits])
+  const rowVisible = useCallback((row) => {
+    if (searchTokens.length === 0) return true
+    const container = containerKeyOf(row.id)
+    const forced = container === LOOSE_ID ? looseForced : forcedGroupIds.has(container)
+    return forced || matches(row)
+  }, [searchTokens, containerKeyOf, looseForced, forcedGroupIds, matches])
+  const snippets = useMemo(() => {
+    if (searchTokens.length === 0) return new Map()
+    const map = new Map()
+    for (const row of activeRows) {
+      const title = row.title.toLocaleLowerCase()
+      const id = row.id.toLocaleLowerCase()
+      const parts = []
+      for (const token of searchTokens) {
+        if (title.includes(token) || id.includes(token)) continue
+        const hit = contentHits.get(token)?.snippets.get(row.id)
+        if (hit) parts.push(hit)
+      }
+      if (parts.length > 0) map.set(row.id, [...new Set(parts)].join(' … ').slice(0, 120))
+    }
+    return map
+  }, [searchTokens, contentHits, activeRows])
+  const matchCount = useMemo(() => {
+    if (searchTokens.length === 0) return 0
+    const rows = view.showArchived ? catalog : activeRows
+    return rows.filter(row => row.archived ? matches(row) : rowVisible(row)).length
+  }, [catalog, activeRows, view.showArchived, searchTokens, matches, rowVisible])
+  const currentWorkspaceId = useMemo(() => {
+    const currentRow = catalog.find(row => row.current)
+    const workspaceId = currentRow ? workspaceOf.get(currentRow.id) : undefined
+    return workspaceId ?? wsSnap.items?.[0]?.workspaceId
+  }, [catalog, workspaceOf, wsSnap.items])
 
   // Pinning a Session also pins every folder that contains it. Native pinning
   // is handled by the shared context menu, so observe the Host pin set rather
@@ -335,27 +442,18 @@ function SessionGroupsBrowser({
     }))
   }, [loaded, wsSnap.pinnedSessionIds, state.groups, state.assignments, commit])
 
-  // Startup layout: every group starts folded, while each workspace and its
-  // Loose bucket starts open so the temporary area is immediately visible.
+  // Startup layout: every zone starts folded, and the single Loose bucket
+  // starts open so existing sessions are immediately visible.
   useEffect(() => {
     if (startupLayoutRef.current) return
-    const workspaces = wsSnap.items ?? []
-    if (workspaces.length === 0) return
     if (!loaded && state.groups.length === 0) return
     startupLayoutRef.current = true
     const collapsed = {}
     for (const group of state.groups) collapsed[group.id] = true
-    for (const workspace of workspaces) {
-      collapsed['ws:' + workspace.workspaceId] = false
-      collapsed['loose:' + workspace.workspaceId] = false
-    }
+    collapsed[LOOSE_ID] = false
     collapsed.__archived__ = true
     updateView({ collapsed })
-  }, [loaded, state.groups, wsSnap.items, updateView])
-  const matches = useCallback((row) => q === ''
-    || searchIds.has(row.id)
-    || row.title.toLocaleLowerCase().includes(q)
-    || row.id.toLocaleLowerCase().includes(q), [q, searchIds])
+  }, [loaded, state.groups, updateView])
 
   function toggleViewKey(key) {
     const collapsed = { ...viewRef.current.collapsed }
@@ -375,7 +473,11 @@ function SessionGroupsBrowser({
       const assignments = { ...current.assignments }
       if (groupId === null || groupId === undefined) delete assignments[sessionId]
       else assignments[sessionId] = groupId
-      return { ...current, assignments }
+      return {
+        ...current,
+        assignments,
+        sessionOrder: withoutSessionFromOrder(current.sessionOrder, sessionId),
+      }
     })
   }
 
@@ -460,21 +562,68 @@ function SessionGroupsBrowser({
     }
   }
 
+  function requestNewSession(groupId) {
+    const workspaces = wsSnap.items ?? []
+    if (workspaces.length === 0) {
+      showToast(tt('toast.noWorkspace'))
+      return
+    }
+    if (workspaces.length === 1) {
+      void createSession(workspaces[0].workspaceId, groupId)
+      return
+    }
+    setDialog({ type: 'pickWorkspace', groupId })
+  }
+
+  function orderedWorkspaces() {
+    const workspaces = wsSnap.items ?? []
+    if (currentWorkspaceId === undefined) return workspaces
+    return [
+      ...workspaces.filter(workspace => workspace.workspaceId === currentWorkspaceId),
+      ...workspaces.filter(workspace => workspace.workspaceId !== currentWorkspaceId),
+    ]
+  }
+
+  function importPreview(data) {
+    const assignments = data.assignments ?? {}
+    const known = new Set(catalog.map(row => row.id))
+    const unknown = Object.keys(assignments).filter(sessionId => !known.has(sessionId)).length
+    const current = stateRef.current
+    return tt('dialog.importText', {
+      groups: (data.groups ?? []).length,
+      assignments: Object.keys(assignments).length,
+      unknown,
+      currentGroups: current.groups.length,
+      currentAssignments: Object.keys(current.assignments ?? {}).length,
+    })
+  }
+
   function exportState() {
+    const now = new Date()
+    const stamp = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+      String(now.getHours()).padStart(2, '0'),
+      String(now.getMinutes()).padStart(2, '0'),
+    ].join('')
     const blob = new Blob([JSON.stringify({
       version: 1,
+      exportedAt: now.toISOString(),
       groups: state.groups,
       assignments: state.assignments,
       pinnedGroupIds: state.pinnedGroupIds ?? [],
+      sessionOrder: state.sessionOrder ?? {},
     }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'session-zones.json'
+    link.download = 'dsh-session-zones-' + stamp + '.json'
     document.body.appendChild(link)
     link.click()
     link.remove()
     URL.revokeObjectURL(url)
+    showToast(tt('toast.exported'))
   }
 
   async function importFile(event) {
@@ -488,13 +637,7 @@ function SessionGroupsBrowser({
         showToast(tt('toast.invalidImport'))
         return
       }
-      const ok = commit(current => ({
-        ...current,
-        groups: checked.state.groups,
-        assignments: checked.state.assignments,
-        pinnedGroupIds: checked.state.pinnedGroupIds ?? [],
-      }))
-      if (ok) showToast(tt('toast.imported'))
+      setDialog({ type: 'importConfirm', data: checked.state, fileName: file.name })
     } catch {
       showToast(tt('toast.invalidImport'))
     }
@@ -503,7 +646,7 @@ function SessionGroupsBrowser({
   function collapseAll() {
     const collapsed = {}
     for (const group of state.groups) collapsed[group.id] = true
-    for (const workspace of wsSnap.items ?? []) collapsed['ws:' + workspace.workspaceId] = true
+    collapsed[LOOSE_ID] = true
     collapsed.__archived__ = true
     updateView({ collapsed })
   }
@@ -511,10 +654,7 @@ function SessionGroupsBrowser({
   function expandAll() {
     const collapsed = {}
     for (const group of state.groups) collapsed[group.id] = false
-    for (const workspace of wsSnap.items ?? []) {
-      collapsed['ws:' + workspace.workspaceId] = false
-      collapsed['loose:' + workspace.workspaceId] = false
-    }
+    collapsed[LOOSE_ID] = false
     collapsed.__archived__ = false
     updateView({ collapsed })
   }
@@ -539,7 +679,7 @@ function SessionGroupsBrowser({
    * The card is a plain fixed box placed beside the row.
    */
   function scheduleHoverCard(row, element) {
-    if (menu !== null || dialog !== null) return
+    if (menu !== null || dialog !== null || dragRef.current !== null) return
     clearTimeout(hoverTimer.current)
     hoverTimer.current = setTimeout(() => {
       let rect
@@ -624,10 +764,108 @@ function SessionGroupsBrowser({
     })
   }
 
-  function subtreeHasMatch(node, workspaceView) {
-    const rows = workspaceView.byGroup.get(node.group.id) ?? []
+  function clearDrag() {
+    dragRef.current = null
+    setDragInfo(null)
+    setDropMark(null)
+    setPressed(null)
+  }
+
+  function startDrag(event, kind, id) {
+    closeHoverCard()
+    setPressed(null)
+    dragRef.current = { kind, id }
+    setDragInfo({ kind, id })
+    setDropMark(null)
+    try {
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData(kind === 'zone' ? 'text/x-dsz-zone' : 'text/x-dsz-session', id)
+    } catch {
+      // DataTransfer is best-effort; dragRef carries the authoritative payload.
+    }
+  }
+
+  function siblingIdsOf(parentId) {
+    const nodes = parentId === null ? forest : (findZoneNode(forest, parentId)?.children ?? [])
+    return nodes.map(node => node.group.id)
+  }
+
+  function dropOnZoneGroup(targetGroup, place) {
+    const drag = dragRef.current
+    if (!drag) return
+    if (drag.kind === 'session') {
+      if (place !== 'into') return
+      moveSession(drag.id, targetGroup.id)
+      clearDrag()
+      return
+    }
+    if (drag.kind !== 'zone') return
+    const draggedId = drag.id
+    if (draggedId === targetGroup.id) {
+      clearDrag()
+      return
+    }
+    const groups = stateRef.current.groups
+    const targetParentId = place === 'into' ? targetGroup.id : targetGroup.parentId
+    if (wouldCycle(groups, draggedId, targetParentId)) {
+      clearDrag()
+      return
+    }
+    const siblings = siblingIdsOf(targetParentId)
+    const orderedIds = place === 'into'
+      ? [...siblings.filter(id => id !== draggedId), draggedId]
+      : insertRelative(siblings, draggedId, targetGroup.id, place)
+    if (orderedIds === null) {
+      clearDrag()
+      return
+    }
+    const ok = commit(current => {
+      const next = applyGroupOrder(current.groups, draggedId, targetParentId, orderedIds)
+      return next === null ? current : { ...current, groups: next }
+    })
+    if (ok && place === 'into') {
+      const collapsed = { ...viewRef.current.collapsed }
+      delete collapsed[targetGroup.id]
+      updateView({ collapsed })
+    }
+    clearDrag()
+  }
+
+  function dropSessionOnSession(targetRow, place) {
+    const drag = dragRef.current
+    if (!drag || drag.kind !== 'session') return
+    const draggedId = drag.id
+    if (draggedId === targetRow.id) {
+      clearDrag()
+      return
+    }
+    const containerKey = containerKeyOf(targetRow.id)
+    const containerRows = rowsOfContainer(containerKey)
+    const orderedIds = insertRelative(containerRows.map(row => row.id), draggedId, targetRow.id, place)
+    if (orderedIds === null) {
+      clearDrag()
+      return
+    }
+    commit(current => {
+      const assignments = { ...current.assignments }
+      if (containerKey === LOOSE_ID) delete assignments[draggedId]
+      else assignments[draggedId] = containerKey
+      const nextOrder = {}
+      for (const [key, list] of Object.entries(current.sessionOrder ?? {})) {
+        nextOrder[key] = key === containerKey ? orderedIds : list.filter(id => id !== draggedId)
+      }
+      if (nextOrder[containerKey] === undefined) nextOrder[containerKey] = orderedIds
+      return { ...current, assignments, sessionOrder: nextOrder }
+    })
+    clearDrag()
+  }
+
+  function subtreeHasMatch(node, forced) {
+    if (forced) return true
+    if (groupNameMatches(node.group.name)) return true
+    const rows = byGroup.map.get(node.group.id) ?? []
     if (rows.some(matches)) return true
-    return node.children.some(child => subtreeHasMatch(child, workspaceView))
+    return node.children.some(child => subtreeHasMatch(child, false))
   }
 
   function renderSession(row, depth) {
@@ -646,11 +884,21 @@ function SessionGroupsBrowser({
               : h('span', { className: 'dsz-dot' })))))
     return h('div', {
       key: row.id,
-      className: 'dsz-session' + (row.current ? ' is-current' : '') + (row.archived ? ' is-archived' : ''),
+      className: 'dsz-session'
+        + (row.current ? ' is-current' : '')
+        + (row.archived ? ' is-archived' : '')
+        + (pressed?.kind === 'session' && pressed.id === row.id ? ' is-pressed' : '')
+        + (dragInfo?.kind === 'session' && dragInfo.id === row.id ? ' is-dragging' : '')
+        + (dropMark?.kind === 'into' && dropMark.id === row.id ? ' is-drop-into' : ''),
       style: { paddingLeft: (8 + depth * 14 + 18) + 'px' },
       role: 'treeitem',
       'aria-level': depth + 1,
       draggable: !row.archived,
+      onMouseDown: (event) => {
+        if (event.button !== 0) return
+        if (event.target && event.target.closest && event.target.closest('button')) return
+        setPressed({ kind: 'session', id: row.id })
+      },
       onClick: () => {
         closeHoverCard()
         if (row.archived) {
@@ -667,13 +915,46 @@ function SessionGroupsBrowser({
       onMouseEnter: event => scheduleHoverCard(row, event.currentTarget),
       onMouseLeave: closeHoverCard,
       onDragStart: (event) => {
-        closeHoverCard()
-        event.dataTransfer.setData('text/x-dsz-session', row.id)
-        event.dataTransfer.effectAllowed = 'move'
+        if (row.archived) {
+          event.preventDefault()
+          return
+        }
+        event.stopPropagation()
+        startDrag(event, 'session', row.id)
+      },
+      onDragEnd: clearDrag,
+      onDragOver: (event) => {
+        const drag = dragRef.current
+        if (!drag || drag.kind !== 'session' || drag.id === row.id || row.archived) return
+        event.preventDefault()
+        event.stopPropagation()
+        try { event.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
+        const rect = event.currentTarget.getBoundingClientRect()
+        const place = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+        setDropMark({
+          kind: 'line',
+          top: (place === 'before' ? rect.top : rect.bottom) - 1,
+          left: rect.left + 6,
+          width: Math.max(0, rect.width - 12),
+        })
+      },
+      onDrop: (event) => {
+        const drag = dragRef.current
+        if (!drag || drag.kind !== 'session') return
+        event.preventDefault()
+        event.stopPropagation()
+        const rect = event.currentTarget.getBoundingClientRect()
+        const place = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+        dropSessionOnSession(row, place)
       },
     },
       leading,
-      h('span', { className: 'dsz-session-title' }, row.title),
+      h('span', { className: 'dsz-session-main' },
+        h('span', { className: 'dsz-session-title' }, highlightText(row.title, searchTokens)),
+        snippets.get(row.id)
+          ? h('span', { className: 'dsz-session-snippet' }, highlightText(snippets.get(row.id), searchTokens))
+          : null,
+      ),
       // Time plus the trailing decorations are the resting strip; hovering the
       // row swaps it for the action strip, matching the official row.
       h('span', { className: 'dsz-resting' },
@@ -698,34 +979,97 @@ function SessionGroupsBrowser({
     )
   }
 
-  function renderGroup(node, workspaceView, depth) {
-    const rows = (workspaceView.byGroup.get(node.group.id) ?? []).filter(matches)
-    const childMatch = node.children.some(child => subtreeHasMatch(child, workspaceView))
-    if (q !== '' && rows.length === 0 && !childMatch) return null
-    const collapsed = q === '' && view.collapsed[node.group.id] !== false
+  function renderGroup(node, depth, forced) {
+    const allRows = byGroup.map.get(node.group.id) ?? []
+    const selfForced = forced || groupNameMatches(node.group.name)
+    const rows = selfForced ? allRows : allRows.filter(matches)
+    const childMatch = node.children.some(child => subtreeHasMatch(child, selfForced))
+    if (searchTokens.length > 0 && rows.length === 0 && !childMatch) return null
+    const collapsed = searchTokens.length === 0 && view.collapsed[node.group.id] !== false
     const isPinned = pinnedGroupIds.includes(node.group.id)
-    return h('div', { key: node.group.id, role: 'treeitem', 'aria-level': depth + 1, 'aria-expanded': !collapsed },
+    const isDragging = dragInfo?.kind === 'zone' && dragInfo.id === node.group.id
+    const isDropInto = dropMark?.kind === 'into' && dropMark.id === node.group.id
+    return h('div', {
+      key: node.group.id,
+      role: 'treeitem',
+      'aria-level': depth + 1,
+      'aria-expanded': !collapsed,
+      'data-dsz-zone-node': node.group.id,
+    },
       h('div', {
-        className: 'dsz-group',
+        className: 'dsz-group'
+          + (pressed?.kind === 'zone' && pressed.id === node.group.id ? ' is-pressed' : '')
+          + (isDragging ? ' is-dragging' : '')
+          + (isDropInto ? ' is-drop-into' : ''),
         style: { paddingLeft: (8 + depth * 14) + 'px' },
+        draggable: true,
+        onMouseDown: (event) => {
+          if (event.button !== 0) return
+          if (event.target && event.target.closest && event.target.closest('button')) return
+          setPressed({ kind: 'zone', id: node.group.id })
+        },
         onClick: () => toggleGroupCollapsed(node.group.id),
+        onDragStart: (event) => {
+          event.stopPropagation()
+          startDrag(event, 'zone', node.group.id)
+        },
+        onDragEnd: clearDrag,
         onDragOver: (event) => {
-          if (Array.from(event.dataTransfer.types).includes('text/x-dsz-session')) {
+          const drag = dragRef.current
+          if (!drag) return
+          if (drag.kind === 'session') {
             event.preventDefault()
-            event.dataTransfer.dropEffect = 'move'
+            event.stopPropagation()
+            try { event.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
+            setDropMark({ kind: 'into', id: node.group.id })
+            return
+          }
+          if (drag.kind !== 'zone' || drag.id === node.group.id) return
+          event.stopPropagation()
+          const rect = event.currentTarget.getBoundingClientRect()
+          const ratio = (event.clientY - rect.top) / Math.max(1, rect.height)
+          const place = ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'into'
+          const groups = stateRef.current.groups
+          const parentId = place === 'into' ? node.group.id : node.group.parentId
+          if (wouldCycle(groups, drag.id, parentId)) {
+            setDropMark(null)
+            return
+          }
+          event.preventDefault()
+          try { event.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
+          if (place === 'into') {
+            setDropMark({ kind: 'into', id: node.group.id })
+          } else {
+            let top = rect.top - 1
+            if (place === 'after') {
+              const wrapper = event.currentTarget.parentElement
+              const bounds = wrapper ? wrapper.getBoundingClientRect() : rect
+              top = bounds.bottom - 1
+            }
+            setDropMark({ kind: 'line', top, left: rect.left + 6, width: Math.max(0, rect.width - 12) })
           }
         },
         onDrop: (event) => {
+          const drag = dragRef.current
+          if (!drag) return
           event.preventDefault()
-          const sessionId = event.dataTransfer.getData('text/x-dsz-session')
-          if (sessionId) moveSession(sessionId, node.group.id)
+          event.stopPropagation()
+          if (drag.kind === 'session') {
+            moveSession(drag.id, node.group.id)
+            clearDrag()
+            return
+          }
+          const rect = event.currentTarget.getBoundingClientRect()
+          const ratio = (event.clientY - rect.top) / Math.max(1, rect.height)
+          const place = ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'into'
+          dropOnZoneGroup(node.group, place)
         },
       },
         h(IconChevron, { size: 14, className: 'dsz-chevron' + (collapsed ? '' : ' is-open') }),
         h(IconFolder, { size: 15 }),
         h('span', { className: 'dsz-name' }, node.group.name),
         isPinned ? h(IconPin, { size: 12, className: 'dsz-pin-mark' }) : null,
-        h('span', { className: 'dsz-count' }, workspaceView.counts.get(node.group.id) ?? 0),
+        h('span', { className: 'dsz-count' }, searchTokens.length > 0 ? rows.length : (counts.get(node.group.id) ?? 0)),
         h('span', { className: 'dsz-actions' },
           h(IconButton, {
             label: isPinned ? tt('group.unpin') : tt('group.pin'),
@@ -743,7 +1087,7 @@ function SessionGroupsBrowser({
                 y: rect.bottom + 4,
                 items: [
                   { label: tt('group.newChild'), onSelect: () => setDialog({ type: 'newGroup', parentId: node.group.id }) },
-                  { label: tt('browser.newSessionInGroup'), onSelect: () => createSession(workspaceView.workspace.workspaceId, node.group.id) },
+                  { label: tt('browser.newSessionInGroup'), onSelect: () => requestNewSession(node.group.id) },
                 ],
               })
             },
@@ -763,42 +1107,49 @@ function SessionGroupsBrowser({
       ),
       collapsed ? null : h('div', { role: 'group' },
         rows.map(row => renderSession(row, depth + 1)),
-        node.children.map(child => renderGroup(child, workspaceView, depth + 1)),
+        node.children.map(child => renderGroup(child, depth + 1, selfForced)),
       ),
     )
   }
 
-  function renderLoose(workspaceView, depth) {
-    const rows = workspaceView.loose.filter(matches)
-    if (q !== '' && rows.length === 0 && workspaceView.loose.length > 0) return null
-    const key = 'loose:' + workspaceView.workspace.workspaceId
-    const collapsed = q === '' && view.collapsed[key] === true
+  function renderLoose(depth, forced) {
+    const allRows = byGroup.loose
+    const selfForced = forced || looseForced
+    const rows = selfForced ? allRows : allRows.filter(matches)
+    if (searchTokens.length > 0 && rows.length === 0) return null
+    const collapsed = searchTokens.length === 0 && view.collapsed[LOOSE_ID] === true
+    const isDropInto = dropMark?.kind === 'into' && dropMark.id === LOOSE_ID
     return h('div', { role: 'treeitem', 'aria-level': depth + 1, 'aria-expanded': !collapsed },
       h('div', {
-        className: 'dsz-group',
+        className: 'dsz-group' + (isDropInto ? ' is-drop-into' : ''),
         style: { paddingLeft: (8 + depth * 14) + 'px' },
-        onClick: () => toggleViewKey(key),
+        onClick: () => toggleViewKey(LOOSE_ID),
         onDragOver: (event) => {
-          if (Array.from(event.dataTransfer.types).includes('text/x-dsz-session')) {
-            event.preventDefault()
-            event.dataTransfer.dropEffect = 'move'
-          }
+          const drag = dragRef.current
+          if (!drag || drag.kind !== 'session') return
+          event.preventDefault()
+          event.stopPropagation()
+          try { event.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
+          setDropMark({ kind: 'into', id: LOOSE_ID })
         },
         onDrop: (event) => {
+          const drag = dragRef.current
+          if (!drag || drag.kind !== 'session') return
           event.preventDefault()
-          const sessionId = event.dataTransfer.getData('text/x-dsz-session')
-          if (sessionId) moveSession(sessionId, null)
+          event.stopPropagation()
+          moveSession(drag.id, null)
+          clearDrag()
         },
       },
         h(IconChevron, { size: 14, className: 'dsz-chevron' + (collapsed ? '' : ' is-open') }),
         h(IconFolder, { size: 15 }),
-        h('span', { className: 'dsz-name' }, tt('panel.temp')),
-        h('span', { className: 'dsz-count' }, workspaceView.loose.length),
+        h('span', { className: 'dsz-name' }, tempLabel),
+        h('span', { className: 'dsz-count' }, searchTokens.length > 0 ? rows.length : allRows.length),
         h('span', { className: 'dsz-actions' },
           h(IconButton, {
             label: tt('browser.newSession'),
             icon: h(IconPlus, { size: 14 }),
-            onClick: () => createSession(workspaceView.workspace.workspaceId, null),
+            onClick: () => requestNewSession(null),
           }),
         ),
       ),
@@ -806,62 +1157,9 @@ function SessionGroupsBrowser({
     )
   }
 
-  function renderWorkspace(workspaceView, index) {
-    const workspace = workspaceView.workspace
-    const key = 'ws:' + workspace.workspaceId
-    const collapsed = q === '' && view.collapsed[key] === true
-    const target = workspaceTarget(workspace)
-    const hasRows = workspaceView.rows.some(matches) || workspaceView.byGroup.size > 0
-    if (q !== '' && !hasRows && workspaceView.loose.every(row => !matches(row))) return null
-    const primary = index === 0
-    return h('div', { key: workspace.workspaceId, className: 'dsz-wsnode' },
-      h('div', {
-        className: 'dsz-wsrow',
-        role: 'treeitem',
-        'aria-level': 1,
-        'aria-expanded': !collapsed,
-        onClick: () => toggleViewKey(key),
-        onContextMenu: event => openMenu(target, event),
-      },
-        h(IconChevron, { size: 14, className: 'dsz-chevron' + (collapsed ? '' : ' is-open') }),
-        h(IconFolder, { size: 15 }),
-        h('span', { className: 'dsz-wsname' }, workspace.title),
-        h('span', { className: 'dsz-count' }, workspaceView.rows.length),
-        h('span', { className: 'dsz-actions' },
-          h(IconButton, {
-            label: tt('workspace.add'),
-            icon: h(IconPlus, { size: 14 }),
-            onClick: (event) => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              setMenu({
-                x: rect.left,
-                y: rect.bottom + 4,
-                items: [
-                  { label: tt('workspace.newGroup'), onSelect: () => setDialog({ type: 'newGroup', parentId: null }) },
-                  { label: tt('workspace.newSession'), onSelect: () => createSession(workspace.workspaceId, null) },
-                ],
-              })
-            },
-          }),
-          menuButton(target, tt('browser.workspaceMenu')),
-        ),
-      ),
-      collapsed ? null : h('div', { role: 'group' },
-        forest.map(node => {
-          const rows = workspaceView.byGroup.get(node.group.id) ?? []
-          if (!primary && q === '' && rows.length === 0 && !node.children.some(child => subtreeHasMatch(child, workspaceView))) {
-            return null
-          }
-          return renderGroup(node, workspaceView, 1)
-        }),
-        renderLoose(workspaceView, 1),
-      ),
-    )
-  }
-
   function renderArchived() {
     if (!view.showArchived) return null
-    const rows = q === '' ? archivedRows : archivedRows.filter(matches)
+    const rows = searchTokens.length === 0 ? archivedRows : archivedRows.filter(matches)
     if (rows.length === 0) return null
     const collapsed = view.collapsed.__archived__ !== false
     return h('div', { role: 'treeitem', 'aria-level': 1, 'aria-expanded': !collapsed },
@@ -880,7 +1178,7 @@ function SessionGroupsBrowser({
         h('span', { className: 'dsz-count' }, rows.length),
       ),
       collapsed ? null : h('div', { role: 'group' },
-        rows.map(row => renderSession(row, 1)),
+        rows.map(row => renderSession(row, 0)),
       ),
     )
   }
@@ -912,12 +1210,37 @@ function SessionGroupsBrowser({
 
   return h('div', { className: 'dsz-browser' },
     h('div', { className: 'dsz-bhead' },
-      h('span', { className: 'dsz-btitle' }, tt('browser.title')),
+      h('button', {
+        type: 'button',
+        className: 'dsz-btitle-btn',
+        title: tt('workspace.menu'),
+        'aria-label': tt('workspace.menu'),
+        onClick: (event) => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          const workspaces = orderedWorkspaces()
+          setMenu({
+            x: rect.left,
+            y: rect.bottom + 4,
+            items: [
+              ...workspaces.map(workspace => ({
+                label: tt('workspace.newSessionIn', { name: workspace.title }),
+                onSelect: () => createSession(workspace.workspaceId, null),
+              })),
+              ...(workspaces.length > 0 ? [{ separator: true }] : []),
+              { label: tt('workspace.addLabel'), onSelect: addWorkspace },
+              { label: tt('workspace.manage'), onSelect: () => setDialog({ type: 'workspaces' }) },
+            ],
+          })
+        },
+      },
+        h('span', { className: 'dsz-btitle-text' }, tt('browser.title')),
+        h(IconChevronDown, { size: 13 }),
+      ),
       h('span', { className: 'dsz-sync' + syncClass, title: syncLabel, 'aria-label': syncLabel }),
       h(IconButton, {
-        label: tt('browser.addWorkspace'),
+        label: tt('workspace.newGroup'),
         icon: h(IconPlus, { size: 15 }),
-        onClick: addWorkspace,
+        onClick: () => setDialog({ type: 'newGroup', parentId: null }),
       }),
       h(IconButton, {
         label: view.showArchived ? tt('browser.hideArchived') : tt('browser.showArchived'),
@@ -935,8 +1258,23 @@ function SessionGroupsBrowser({
         icon: h(IconChevronDown, { size: 15 }),
         onClick: expandAll,
       }),
-      h(IconButton, { label: tt('panel.import'), icon: h(IconUpload, { size: 15 }), onClick: () => fileRef.current?.click() }),
-      h(IconButton, { label: tt('panel.export'), icon: h(IconDownload, { size: 15 }), onClick: exportState }),
+      h(IconButton, {
+        label: tt('operate.label'),
+        icon: h(IconSliders, { size: 15 }),
+        onClick: (event) => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          setMenu({
+            x: rect.left,
+            y: rect.bottom + 4,
+            items: [
+              { label: tt('operate.export'), onSelect: exportState },
+              { label: tt('operate.import'), onSelect: () => fileRef.current?.click() },
+              { separator: true },
+              { label: tt('operate.help'), onSelect: () => setDialog({ type: 'help' }) },
+            ],
+          })
+        },
+      }),
     ),
     h('label', { className: 'dsz-search' },
       h(IconSearch, { size: 14 }),
@@ -947,6 +1285,22 @@ function SessionGroupsBrowser({
         'aria-label': tt('panel.search'),
         onChange: event => setQuery(event.target.value),
       }),
+      searchTokens.length > 0
+        ? h('span', { className: 'dsz-search-count' }, searching ? tt('search.loading') : tt('search.count', { n: matchCount }))
+        : null,
+      query !== ''
+        ? h('button', {
+          type: 'button',
+          className: 'dsz-search-clear',
+          title: tt('action.close'),
+          'aria-label': tt('action.close'),
+          onClick: (event) => {
+            event.preventDefault()
+            setQuery('')
+            searchRef.current?.focus()
+          },
+        }, h(IconClose, { size: 12 }))
+        : null,
     ),
     h('input', {
       ref: fileRef,
@@ -964,9 +1318,23 @@ function SessionGroupsBrowser({
     },
       !loaded && catalog.length === 0 ? h('div', { className: 'dsz-empty' }, tt('panel.loading')) : null,
       loaded && catalog.length === 0 ? h('div', { className: 'dsz-empty' }, tt('panel.empty')) : null,
-      workspaceViews.map((workspaceView, index) => renderWorkspace(workspaceView, index)),
+      forest.map(node => renderGroup(node, 0, false)),
+      renderLoose(0, false),
       renderArchived(),
+      searchTokens.length > 0 && matchCount === 0
+        ? h('div', { className: 'dsz-empty' }, tt('search.noMatches'))
+        : null,
     ),
+    dropMark !== null && dropMark.kind === 'line'
+      ? h('div', {
+        className: 'dsz-drop-line',
+        style: {
+          top: dropMark.top + 'px',
+          left: dropMark.left + 'px',
+          width: dropMark.width + 'px',
+        },
+      })
+      : null,
     // The official hover card, in the narrow form this list needs: title, path,
     // relative time, the `sidebar.session.row.hover` occupants, then the status
     // line. Non-interactive, so it never steals a click from the row.
@@ -1043,6 +1411,65 @@ function SessionGroupsBrowser({
         onCancel: () => setDialog(null),
       })
       : null,
+    dialog !== null && dialog.type === 'pickWorkspace'
+      ? h(PickWorkspaceDialog, {
+        tt,
+        workspaces: orderedWorkspaces(),
+        onPick: (workspaceId) => {
+          const groupId = dialog.groupId
+          setDialog(null)
+          void createSession(workspaceId, groupId)
+        },
+        onCancel: () => setDialog(null),
+      })
+      : null,
+    dialog !== null && dialog.type === 'workspaces'
+      ? h(WorkspacesDialog, {
+        tt,
+        workspaces: orderedWorkspaces(),
+        onNewSession: (workspaceId) => {
+          setDialog(null)
+          void createSession(workspaceId, null)
+        },
+        onAdd: () => {
+          setDialog(null)
+          void addWorkspace()
+        },
+        onMenu: (workspace, element) => {
+          const rect = element.getBoundingClientRect()
+          try {
+            ctx.contextMenus.open(workspaceTarget(workspace), { x: rect.left, y: rect.bottom + 4 })
+          } catch {
+            showToast(tt('toast.actionFailed'))
+          }
+        },
+        onCancel: () => setDialog(null),
+      })
+      : null,
+    dialog !== null && dialog.type === 'importConfirm'
+      ? h(ConfirmDialog, {
+        tt,
+        title: tt('dialog.importTitle'),
+        message: importPreview(dialog.data),
+        confirmLabel: tt('dialog.importConfirm'),
+        onConfirm: () => {
+          const data = dialog.data
+          const ok = commit(current => ({
+            ...current,
+            groups: data.groups,
+            assignments: data.assignments,
+            pinnedGroupIds: data.pinnedGroupIds ?? [],
+            sessionOrder: data.sessionOrder ?? {},
+          }))
+          setDialog(null)
+          if (ok) showToast(tt('toast.imported'))
+        },
+        onCancel: () => setDialog(null),
+      })
+      : null,
+    dialog !== null && dialog.type === 'help'
+      ? h(HelpDialog, { tt, onClose: () => setDialog(null) })
+      : null,
     menu !== null
       ? h(RowMenu, {
         x: menu.x,
@@ -1053,4 +1480,48 @@ function SessionGroupsBrowser({
       : null,
     toast !== null ? h('div', { className: 'dsz-toast is-inline' }, toast) : null,
   )
+}
+
+/** Find a zone node in a built forest. */
+function findZoneNode(nodes, id) {
+  for (const node of nodes) {
+    if (node.group.id === id) return node
+    const found = findZoneNode(node.children, id)
+    if (found) return found
+  }
+  return null
+}
+
+/** Wrap matched search keywords in <mark> nodes; tokens are already lower-cased. */
+function highlightText(text, tokens) {
+  if (!tokens || tokens.length === 0 || typeof text !== 'string' || text === '') return text
+  const lower = text.toLocaleLowerCase()
+  const ranges = []
+  for (const token of tokens) {
+    if (!token) continue
+    let from = 0
+    while (from <= lower.length) {
+      const at = lower.indexOf(token, from)
+      if (at < 0) break
+      ranges.push([at, at + token.length])
+      from = at + Math.max(1, token.length)
+    }
+  }
+  if (ranges.length === 0) return text
+  ranges.sort((left, right) => left[0] - right[0])
+  const merged = []
+  for (const range of ranges) {
+    const last = merged[merged.length - 1]
+    if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1])
+    else merged.push([range[0], range[1]])
+  }
+  const out = []
+  let cursor = 0
+  for (const [start, end] of merged) {
+    if (start > cursor) out.push(text.slice(cursor, start))
+    out.push(h('mark', { key: 'hit-' + start, className: 'dsz-hit' }, text.slice(start, end)))
+    cursor = end
+  }
+  if (cursor < text.length) out.push(text.slice(cursor))
+  return out
 }
