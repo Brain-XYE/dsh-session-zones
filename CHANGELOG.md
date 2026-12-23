@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-20
+
+### Added
+
+- **Per-workspace temporary areas restored.** Unassigned sessions now appear in
+  one Loose area per workspace, labelled with the workspace name, instead of all
+  being merged into a single global Loose. A user-created folder whose name is
+  also `临时区` stays an ordinary folder. The legacy global Loose order is split
+  automatically into per-workspace order lists once workspace membership is
+  known.
+- **Folder context menu.** Right-clicking a zone opens the official
+  `ctx.contextMenus` through a new `zone` target. It offers new nested folder,
+  new session, pin/unpin, rename, hide/unhide and delete.
+- **Hidden folders.** *Hide folder* removes a folder and its whole branch from
+  the sidebar without moving, archiving or deleting anything. *Actions* has a
+  *Show hidden folders* toggle (off by default); in that state hidden rows are
+  shown dimmed and their context menu offers *Unhide folder*.
+- **Delete folder archives its sessions.** Deleting a folder now removes the
+  folder structure and archives all conversations inside through DSH's native
+  archive API. The confirmation shows the affected counts; running
+  conversations require a separate *Stop & archive* confirmation. The folder is
+  removed only after every archive succeeds. Archived conversations remain
+  recoverable from *Show archived*; because the folder is gone they return to
+  their workspace's temporary area.
+- **Automatic upgrade safety.** Host state version 2 migrates version 1
+  automatically, preserving groups, assignments, pins and order. Timestamped
+  backups (newest 12) plus `state.prev.json` are kept before writes and
+  migrations; a corrupt current file restores the newest valid backup
+  automatically. Stale clients are rejected instead of being allowed to clear
+  new fields, and the client stays read-only until the matching Host answered.
+
+### Fixed
+
+- Upgrading from 1.0 removed the per-workspace temporary areas and mixed their
+  sessions into one global Loose, losing the old grouping/order. The current
+  migration restores those areas and their ordering automatically.
+
 ## [1.1.1] - 2026-12-15
 
 ### Added
@@ -140,6 +177,7 @@ Installs upgraded from a pre-1.0 development build keep their data:
   profile before installing `dsh-session-zones`; two bundles cannot occupy
   `sidebar.workspaces` at the same time.
 
+[1.2.0]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.2.0
 [1.1.1]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Brain-XYE/dsh-session-zones/releases/tag/v1.0.0

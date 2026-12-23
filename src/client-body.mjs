@@ -34,9 +34,11 @@ const zh = {
   'panel.saved': '已同步',
   'panel.saving': '保存中…',
   'panel.offline': '未同步（本地缓存）',
+  'panel.stale': '请重启 Desktop 并刷新窗口以加载新版插件（当前只读）',
   'panel.loading': '加载中…',
   'panel.empty': '还没有会话',
   'panel.temp': '临时区',
+  'panel.tempWorkspace': '临时区 · {name}',
   'panel.archived': '已归档',
   'group.newChild': '新建子分区',
   'group.add': '新建分区或对话',
@@ -44,6 +46,9 @@ const zh = {
   'group.unpin': '取消置顶',
   'group.rename': '重命名分区',
   'group.delete': '删除分区',
+  'group.hide': '隐藏文件夹',
+  'group.unhide': '取消隐藏',
+  'group.hidden': '已隐藏',
   'session.move': '移到分区…',
   'session.unassign': '移出分区',
   'session.more': '更多操作',
@@ -52,10 +57,14 @@ const zh = {
   'dialog.renameGroup': '重命名分区',
   'dialog.deleteGroup': '删除分区',
   'dialog.move': '移到分区',
-  'dialog.deleteGroupText': '“{name}” 及其子分区会被删除；分区内的会话统一移到临时区，不会被删除。',
+  'dialog.deleteGroupText': '将删除“{name}”及其 {subfolders} 个子文件夹，并归档其中的 {sessions} 个对话。\n文件夹结构无法恢复；归档的对话可在“显示已归档”中查看。',
+  'dialog.deleteGroupActiveText': '“{name}”及其子文件夹中有 {active} 个对话正在运行。\n继续会先停止这些对话再归档，然后删除文件夹结构（共 {sessions} 个对话）。',
+  'dialog.archiving': '正在归档对话…',
   'action.create': '创建',
   'action.rename': '重命名',
   'action.delete': '删除',
+  'action.deleteAndArchive': '删除并归档',
+  'action.stopAndArchive': '停止并归档',
   'action.cancel': '取消',
   'action.close': '关闭',
   'toast.conflict': '分区数据已在别处更新，已刷新',
@@ -64,6 +73,9 @@ const zh = {
   'toast.nameEmpty': '名称不能为空',
   'toast.nameConflict': '同级已有同名分区',
   'toast.actionFailed': '操作失败',
+  'toast.notReady': '插件尚未与 Host 同步，请刷新或重启 Desktop 后重试',
+  'toast.archiveFailed': '归档失败，文件夹未删除',
+  'toast.deleteDone': '已删除文件夹并归档 {n} 个对话',
   'toast.openFailed': '无法打开会话',
   'toast.archivedNotOpenable': '已归档会话不能打开，请先在原生菜单中取消归档',
   'hover.running': '运行中',
@@ -74,6 +86,7 @@ const zh = {
   'operate.label': '操作',
   'operate.export': '导出分区结构（备份）',
   'operate.import': '导入分区结构（恢复）…',
+  'operate.showHidden': '显示隐藏文件夹',
   'operate.help': '使用指南',
   'workspace.menu': '工作区菜单',
   'workspace.newSessionIn': '新建会话：{name}',
@@ -93,7 +106,7 @@ const zh = {
   'search.noMatches': '没有匹配的会话',
   'search.loading': '搜索中…',
   'help.title': '使用指南',
-  'help.body': '把侧栏从「工作区 → 会话」改成「分区 → 会话」。\n\n• 新建分区：点顶部 +，或任意分区行的 +。\n• 归组：把会话拖到分区行，或用会话行上的文件夹按钮 / 右键「移到分区…」。\n• 移出：拖到「临时区」，或右键「移出分区」。\n• 置顶：分区行的图钉；置顶会话会同时置顶它所在的分区链。\n• 排序：拖动分区或会话行到目标行的上 / 下边缘（出现横线时松手）；把分区拖到另一个分区中间可变成它的子分区。\n• 引用：把会话拖到任意对话输入框，即可插入该会话的引用；拖到右侧栏可在侧栏打开该会话。\n• 搜索：用空格分隔多个关键词，关键词需全部命中，会匹配标题、ID、会话内容与分区名。\n• 备份：右侧「操作」里可导出 / 导入分区结构；升级插件前建议先导出。\n• 原生：底部按钮切回官方侧栏，禁用插件也会恢复官方显示。',
+  'help.body': '把侧栏从「工作区 → 会话」改成「分区 → 会话」；未归组会话按工作区放在各自的「临时区」。\n\n• 新建分区：点顶部 +，或任意分区行的 +。\n• 归组：把会话拖到分区行，或用会话行上的文件夹按钮 / 右键「移到分区…」。\n• 移出：拖到所属工作区的「临时区」，或右键「移出分区」。\n• 置顶：分区行的图钉；置顶会话会同时置顶它所在的分区链。\n• 排序：拖动分区或会话行到目标行的上 / 下边缘（出现横线时松手）；把分区拖到另一个分区中间可变成它的子分区。\n• 隐藏文件夹：右键文件夹 →「隐藏文件夹」；在「操作」中切换「显示隐藏文件夹」，再右键隐藏的文件夹可「取消隐藏」。\n• 删除文件夹：删除文件夹结构并归档其中对话（运行中的会先询问是否停止）；归档对话可在「显示已归档」中恢复。\n• 引用：把会话拖到任意对话输入框，即可插入该会话的引用；拖到右侧栏可在侧栏打开该会话。\n• 搜索：用空格分隔多个关键词，关键词需全部命中，会匹配标题、ID、会话内容与分区名。\n• 备份：右侧「操作」里可导出 / 导入分区结构；升级会自动迁移并保留备份。\n• 原生：底部按钮切回官方侧栏，禁用插件也会恢复官方显示。',
 }
 
 const en = {
@@ -120,9 +133,11 @@ const en = {
   'panel.saved': 'Synced',
   'panel.saving': 'Saving…',
   'panel.offline': 'Not synced (local cache)',
+  'panel.stale': 'Restart Desktop and refresh this window to load the updated plugin (read-only)',
   'panel.loading': 'Loading…',
   'panel.empty': 'No sessions yet',
   'panel.temp': 'Loose',
+  'panel.tempWorkspace': 'Loose · {name}',
   'panel.archived': 'Archived',
   'group.newChild': 'New nested zone',
   'group.add': 'New zone or session',
@@ -130,6 +145,9 @@ const en = {
   'group.unpin': 'Unpin zone',
   'group.rename': 'Rename zone',
   'group.delete': 'Delete zone',
+  'group.hide': 'Hide folder',
+  'group.unhide': 'Unhide folder',
+  'group.hidden': 'Hidden',
   'session.move': 'Move to zone…',
   'session.unassign': 'Remove from zone',
   'session.more': 'More actions',
@@ -138,10 +156,14 @@ const en = {
   'dialog.renameGroup': 'Rename zone',
   'dialog.deleteGroup': 'Delete zone',
   'dialog.move': 'Move to zone',
-  'dialog.deleteGroupText': '“{name}” and its nested zones will be deleted; their sessions move to Loose and are never deleted.',
+  'dialog.deleteGroupText': 'This deletes "{name}" and its {subfolders} nested folders and archives the {sessions} conversations inside.\nThe folder structure cannot be restored; archived conversations remain available under "Show archived".',
+  'dialog.deleteGroupActiveText': 'There are {active} running conversations under "{name}" and its nested folders.\nContinue stops and archives them, then deletes the folder structure ({sessions} conversations total).',
+  'dialog.archiving': 'Archiving conversations…',
   'action.create': 'Create',
   'action.rename': 'Rename',
   'action.delete': 'Delete',
+  'action.deleteAndArchive': 'Delete & archive',
+  'action.stopAndArchive': 'Stop & archive',
   'action.cancel': 'Cancel',
   'action.close': 'Close',
   'toast.conflict': 'Zones changed elsewhere; refreshed',
@@ -150,6 +172,9 @@ const en = {
   'toast.nameEmpty': 'Name must not be empty',
   'toast.nameConflict': 'A sibling zone already uses that name',
   'toast.actionFailed': 'Action failed',
+  'toast.notReady': 'The plugin has not loaded the Host yet; refresh or restart Desktop and retry',
+  'toast.archiveFailed': 'Archiving failed; the folder was not deleted',
+  'toast.deleteDone': 'Folder deleted and {n} conversations archived',
   'toast.openFailed': 'Could not open the session',
   'toast.archivedNotOpenable': 'Archived sessions cannot be opened; unarchive it from the native menu first',
   'hover.running': 'Running',
@@ -160,6 +185,7 @@ const en = {
   'operate.label': 'Actions',
   'operate.export': 'Export zones (backup)',
   'operate.import': 'Import zones (restore)…',
+  'operate.showHidden': 'Show hidden folders',
   'operate.help': 'Usage guide',
   'workspace.menu': 'Workspace menu',
   'workspace.newSessionIn': 'New session: {name}',
@@ -179,7 +205,7 @@ const en = {
   'search.noMatches': 'No matching sessions',
   'search.loading': 'Searching…',
   'help.title': 'Usage guide',
-  'help.body': 'Turns the sidebar from "workspace → session" into "zone → session".\n\n• New zone: the + at the top, or the + on any zone row.\n• Assign: drag a session onto a zone, or use the folder button / right-click "Move to zone…".\n• Unassign: drag it to Loose, or right-click "Remove from zone".\n• Pin: the pin on a zone row; pinning a session pins the whole zone chain that contains it.\n• Order: drag a zone or session to the top / bottom edge of a target row (release on the line); drop a zone in the middle of another zone to nest it.\n• Reference: drag a session onto any chat input to insert a reference; drop it on the right sidebar to open it there.\n• Search: separate keywords with spaces; every keyword must match title, id, content or a zone name.\n• Backup: "Actions" contains export / import for the zone structure; export before upgrading the plugin.\n• Native: the footer button restores the official sidebar; disabling the plugin does the same.',
+  'help.body': 'Turns the sidebar from "workspace → session" into "zone → session"; unassigned sessions sit in one Loose area per workspace.\n\n• New zone: the + at the top, or the + on any zone row.\n• Assign: drag a session onto a zone, or use the folder button / right-click "Move to zone…".\n• Unassign: drag it to the Loose area of its own workspace, or right-click "Remove from zone".\n• Pin: the pin on a zone row; pinning a session pins the whole zone chain that contains it.\n• Order: drag a zone or session to the top / bottom edge of a target row (release on the line); drop a zone in the middle of another zone to nest it.\n• Hide folder: right-click a folder → "Hide folder"; toggle "Show hidden folders" under Actions, then right-click a hidden folder to "Unhide folder".\n• Delete folder: deletes the folder structure and archives its conversations (running ones ask to stop first); archived conversations are available under "Show archived".\n• Reference: drag a session onto any chat input to insert a reference; drop it on the right sidebar to open it there.\n• Search: separate keywords with spaces; every keyword must match title, id, content or a zone name.\n• Backup: export / import under Actions; upgrades migrate automatically and keep backups.\n• Native: the footer button restores the official sidebar; disabling the plugin does the same.',
 }
 
 const CSS = `
@@ -248,6 +274,7 @@ const CSS = `
 .dsz-text-input:focus{border-color:var(--dsw-alias-state-business-primary,#247bbf);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary,#247bbf)}
 .dsz-btn{height:30px;padding:0 12px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;font:inherit;font-size:12.5px}
 .dsz-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsz-btn:disabled{opacity:.55;cursor:default}
 .dsz-btn.is-primary{border-color:transparent;background:var(--dsw-alias-state-business-primary,#247bbf);color:#fff}
 .dsz-btn.is-danger{color:var(--dsw-alias-state-error-primary,#d9534f)}
 .dsz-field-error{color:var(--dsw-alias-state-error-primary,#d9534f);font-size:11.5px}
@@ -259,6 +286,8 @@ const CSS = `
 .dsz-menu-item{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 8px;border:0;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;font:inherit;font-size:12.5px;text-align:left}
 .dsz-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .dsz-menu-item.is-danger{color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-menu-item-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsz-menu-check{margin-left:12px;flex:none;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .dsz-menu-sep{height:1px;margin:4px 6px;background:var(--dsw-alias-border-l4)}
 .dsz-toast{position:absolute;left:10px;right:10px;bottom:10px;z-index:8;padding:8px 10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-label-primary,#222);color:var(--dsw-specific-sidebar-fill,#fff);font-size:12px;text-align:center;box-shadow:0 8px 20px rgba(0,0,0,.2)}
 .dsz-browser{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;max-height:100cqh;box-sizing:border-box;color:var(--dsw-alias-label-primary);font-size:13px}
@@ -274,6 +303,8 @@ const CSS = `
 .dsz-group.is-drop-into,.dsz-session.is-drop-into{background:var(--dsw-alias-interactive-bg-selected,var(--dsw-alias-interactive-bg-hover));outline:1px dashed var(--dsw-alias-state-business-primary,#2477b8);outline-offset:-1px}
 .dsz-group.is-dragging,.dsz-session.is-dragging{opacity:.45}
 .dsz-group.is-pressed,.dsz-session.is-pressed,.dsz-group.is-dragging,.dsz-session.is-dragging{cursor:grabbing}
+.dsz-group.is-hidden-folder{opacity:.62}
+.dsz-hidden-mark{flex:none;padding:0 4px;border:0.5px solid var(--dsw-alias-border-l4);border-radius:6px;color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:16px;font-weight:400}
 .dsz-drag-preview{position:fixed;top:0;overflow:hidden;border-radius:var(--dsw-radius-sm);background:var(--dsw-specific-sidebar-fill);pointer-events:none}
 .dsz-drag-preview>*{box-sizing:border-box;margin:0;width:100%;height:100%}
 .dsz-menu-slot{display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -406,6 +437,76 @@ function apply(ctx) {
     }
   }, 'session-zones: workspace menu contribution')
 
+  ctx.effect(() => {
+    try {
+      return ctx.contextMenus.register({
+        id: 'session-zones.zone-menu',
+        target: 'dsh-session-zone',
+        order: 550,
+        resolve: (zone) => {
+          if (!bridge.active || bridge.state === null || zone === null || zone === undefined) return []
+          const group = bridge.state.groups.find(candidate => candidate.id === zone.groupId)
+          if (!group) return []
+          const hiddenRoot = hiddenGroupRoot(
+            bridge.state.groups,
+            bridge.state.hiddenGroupIds ?? [],
+            group.id,
+          )
+          const pinned = (bridge.state.pinnedGroupIds ?? []).includes(group.id)
+          const actions = [
+            {
+              id: 'session-zones.zone-new-group',
+              label: t('group.newChild'),
+              separatorBefore: true,
+              run: () => { if (typeof bridge.newGroup === 'function') bridge.newGroup(group.id) },
+            },
+            {
+              id: 'session-zones.zone-new-session',
+              label: t('browser.newSessionInGroup'),
+              run: () => { if (typeof bridge.newSessionInGroup === 'function') bridge.newSessionInGroup(group.id) },
+            },
+            {
+              id: 'session-zones.zone-pin',
+              label: t(pinned ? 'group.unpin' : 'group.pin'),
+              separatorBefore: true,
+              run: () => { if (typeof bridge.toggleGroupPin === 'function') bridge.toggleGroupPin(group.id) },
+            },
+            {
+              id: 'session-zones.zone-rename',
+              label: t('group.rename'),
+              run: () => { if (typeof bridge.renameGroup === 'function') bridge.renameGroup(group.id) },
+            },
+          ]
+          if (hiddenRoot !== null) {
+            actions.push({
+              id: 'session-zones.zone-unhide',
+              label: t('group.unhide'),
+              separatorBefore: true,
+              run: () => { if (typeof bridge.unhideGroup === 'function') bridge.unhideGroup(group.id) },
+            })
+          } else {
+            actions.push({
+              id: 'session-zones.zone-hide',
+              label: t('group.hide'),
+              separatorBefore: true,
+              run: () => { if (typeof bridge.hideGroup === 'function') bridge.hideGroup(group.id) },
+            })
+          }
+          actions.push({
+            id: 'session-zones.zone-delete',
+            label: t('group.delete'),
+            separatorBefore: true,
+            run: () => { if (typeof bridge.deleteGroup === 'function') bridge.deleteGroup(group.id) },
+          })
+          return actions
+        },
+      })
+    } catch (error) {
+      console.warn('[session-zones] cannot register zone menu:', error)
+      return () => {}
+    }
+  }, 'session-zones: zone menu contribution')
+
   const Entry = makeEntry(ctx, mode)
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action',
@@ -518,6 +619,41 @@ function ConfirmDialog({ tt, title, message, confirmLabel, danger, onConfirm, on
         type: 'button',
         className: 'dsz-btn ' + (danger ? 'is-danger' : 'is-primary'),
         onClick: onConfirm,
+      }, confirmLabel),
+    ),
+  )
+}
+
+function ActionConfirmDialog({ tt, title, message, busyMessage, confirmLabel, danger, onConfirm, onCancel }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const confirm = async () => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const failure = await onConfirm()
+      if (failure) {
+        setError(failure)
+        setBusy(false)
+      }
+    } catch {
+      setError(tt('toast.actionFailed'))
+      setBusy(false)
+    }
+  }
+  const cancel = () => { if (!busy) onCancel() }
+  return h(DialogShell, { title, onCancel: cancel },
+    h('p', { className: 'dsz-dialog-text' }, message),
+    busy ? h('p', { className: 'dsz-dialog-text' }, busyMessage) : null,
+    error ? h('div', { className: 'dsz-field-error' }, error) : null,
+    h('div', { className: 'dsz-dialog-actions' },
+      h('button', { type: 'button', className: 'dsz-btn', disabled: busy, onClick: cancel }, tt('action.cancel')),
+      h('button', {
+        type: 'button',
+        className: 'dsz-btn ' + (danger ? 'is-danger' : 'is-primary'),
+        disabled: busy,
+        onClick: confirm,
       }, confirmLabel),
     ),
   )
@@ -640,7 +776,9 @@ function RowMenu({ x, y, items, onClose }) {
       type: 'button',
       className: 'dsz-menu-item',
       onClick: () => { onClose(); item.onSelect() },
-    }, item.label)))
+    },
+      h('span', { className: 'dsz-menu-item-text' }, item.label),
+      item.checked ? h('span', { className: 'dsz-menu-check' }, '✓') : null)))
 }
 
 function IconButton({ label, icon, onClick, danger, active }) {
@@ -657,8 +795,12 @@ function buildCatalog(wsSnap, sessSnap) {
   const archived = new Set(wsSnap.archivedSessionIds ?? [])
   const pinned = new Map((wsSnap.pinnedSessionIds ?? []).map((id, index) => [id, index]))
   const ids = new Set()
+  const workspaceOf = new Map()
   for (const workspace of wsSnap.items ?? []) {
-    for (const sessionId of workspace.sessionIds) ids.add(sessionId)
+    for (const sessionId of workspace.sessionIds) {
+      ids.add(sessionId)
+      workspaceOf.set(sessionId, workspace.workspaceId)
+    }
   }
   for (const sessionId of archived) ids.add(sessionId)
   const rows = []
@@ -678,6 +820,7 @@ function buildCatalog(wsSnap, sessSnap) {
       pinnedRank: pinned.get(sessionId) ?? Number.POSITIVE_INFINITY,
       current,
       blank: row.blank === true,
+      workspaceId: workspaceOf.get(sessionId),
     })
   }
   return rows
@@ -757,6 +900,7 @@ function loadView() {
     pinned: view.pinned === true,
     mode: view.mode === 'group' ? 'group' : 'native',
     showArchived: view.showArchived === true,
+    showHidden: view.showHidden === true,
   }
 }
 
@@ -766,6 +910,7 @@ function saveView(view) {
     pinned: view.pinned === true,
     mode: view.mode === 'group' ? 'group' : 'native',
     showArchived: view.showArchived === true,
+    showHidden: view.showHidden === true,
   })
 }
 
@@ -778,11 +923,12 @@ function loadCache() {
 
 function saveCache(state) {
   writeStorage(CACHE_KEY, {
-    version: 1,
+    version: state.version ?? STATE_VERSION,
     revision: state.revision ?? 0,
     groups: state.groups,
     assignments: state.assignments,
     pinnedGroupIds: state.pinnedGroupIds ?? [],
+    hiddenGroupIds: state.hiddenGroupIds ?? [],
     sessionOrder: state.sessionOrder ?? {},
     updatedAt: state.updatedAt ?? 0,
   })

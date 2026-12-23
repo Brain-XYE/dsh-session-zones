@@ -12,6 +12,20 @@
 // can open it. Keep our rows compatible even though reordering uses dragRef.
 const SESSION_DRAG_TYPE = 'application/x-dsh-session'
 
+function workspaceSessionMap(wsSnap) {
+  const map = new Map()
+  for (const workspace of wsSnap.items ?? []) {
+    for (const sessionId of workspace.sessionIds) map.set(sessionId, workspace.workspaceId)
+  }
+  return map
+}
+
+function normalizeSessionOrder(order, wsSnap) {
+  const current = order && typeof order === 'object' ? order : {}
+  if (!Array.isArray(current[LOOSE_ID])) return current
+  return splitLooseOrder(current, workspaceSessionMap(wsSnap))
+}
+
 function makeBrowser(ctx, bridge) {
   return function SessionGroupsBrowserSlot(props) {
     const tt = translator(props.t)
@@ -63,6 +77,8 @@ function SessionGroupsBrowser({
   const [state, setState] = useState(() => loadCache() ?? emptyState())
   const stateRef = useRef(state)
   const revisionRef = useRef(state.revision ?? 0)
+  const wsSnapRef = useRef({ items: [] })
+  const hostReadyRef = useRef(false)
   const [sync, setSync] = useState('loading')
   const [loaded, setLoaded] = useState(false)
   const [query, setQuery] = useState('')
@@ -80,6 +96,7 @@ function SessionGroupsBrowser({
   const dragRef = useRef(null)
   const dragPreviewRef = useRef(null)
   const searchSeq = useRef(0)
+  const looseOrderMigratedRef = useRef(false)
   const hoverTimer = useRef(0)
   const toastTimer = useRef(0)
   const timerRef = useRef(0)
@@ -123,14 +140,15 @@ function SessionGroupsBrowser({
         body: JSON.stringify({
           baseRevision: revisionRef.current,
           state: {
-            version: 1,
+            version: STATE_VERSION,
             groups: next.groups,
             assignments: next.assignments,
             // Pinned groups are part of the state; omitting them here made the
             // Host validate the payload as "no pins" and echo that back, wiping
             // every pin after the next save.
             pinnedGroupIds: next.pinnedGroupIds ?? [],
-            sessionOrder: next.sessionOrder ?? {},
+            hiddenGroupIds: next.hiddenGroupIds ?? [],
+            sessionOrder: normalizeSessionOrder(next.sessionOrder, wsSnapRef.current),
           },
         }),
       })
@@ -168,12 +186,18 @@ function SessionGroupsBrowser({
   }, [push])
 
   const commit = useCallback((mutator) => {
+    if (!hostReadyRef.current) {
+      showToast(ttRef.current('toast.notReady'))
+      return false
+    }
     const previous = stateRef.current
     const draft = {
       ...previous,
       groups: previous.groups.map(group => ({ ...group })),
       assignments: { ...previous.assignments },
-      sessionOrder: { ...(previous.sessionOrder ?? {}) },
+      pinnedGroupIds: [...(previous.pinnedGroupIds ?? [])],
+      hiddenGroupIds: [...(previous.hiddenGroupIds ?? [])],
+      sessionOrder: { ...normalizeSessionOrder(previous.sessionOrder, wsSnapRef.current) },
     }
     const checked = validateState(mutator(draft))
     if (!checked.ok) {
@@ -200,6 +224,7 @@ function SessionGroupsBrowser({
   const getSessions = useCallback(() => ctx.sessions.list.getSnapshot(), [ctx])
   const wsSnap = useSyncExternalStore(subscribeWorkspaces, getWorkspaces)
   const sessSnap = useSyncExternalStore(subscribeSessions, getSessions)
+  wsSnapRef.current = wsSnap
 
   useEffect(() => {
     let alive = true
@@ -210,12 +235,27 @@ function SessionGroupsBrowser({
       })
       .then(current => {
         if (!alive) return
-        applyState(current)
-        setSync('idle')
+        const hostVersion = current && typeof current === 'object' ? current.version : undefined
+        const accepted = applyState(current)
+        if (!accepted) {
+          hostReadyRef.current = false
+          setSync('error')
+        } else if (hostVersion !== undefined && hostVersion !== STATE_VERSION) {
+          // The browser half is newer than the running Host half. Show the
+          // migrated state from GET but do not let the new client write a v2
+          // payload to an old Host (which would reject it or, worse, lose new
+          // fields). After Desktop restarts, a refresh completes the upgrade.
+          hostReadyRef.current = false
+          setSync('stale')
+        } else {
+          hostReadyRef.current = true
+          setSync('idle')
+        }
         setLoaded(true)
       })
       .catch(() => {
         if (!alive) return
+        hostReadyRef.current = false
         setSync('error')
         setLoaded(true)
       })
@@ -309,21 +349,34 @@ function SessionGroupsBrowser({
   const pinnedGroupIds = state.pinnedGroupIds ?? []
   const forest = useMemo(() => buildForest(state.groups, pinnedGroupIds), [state.groups, pinnedGroupIds])
   const groupIds = useMemo(() => new Set(state.groups.map(group => group.id)), [state.groups])
-  const workspaceOf = useMemo(() => {
-    const map = new Map()
-    for (const workspace of wsSnap.items ?? []) {
-      for (const sessionId of workspace.sessionIds) map.set(sessionId, workspace.workspaceId)
+  const workspaceOf = useMemo(() => workspaceSessionMap(wsSnap), [wsSnap])
+  const hiddenGroupIds = state.hiddenGroupIds ?? []
+  const hiddenBranchIds = useMemo(() => {
+    const hidden = new Set(hiddenGroupIds)
+    for (const rootId of hiddenGroupIds) {
+      for (const id of descendantIds(state.groups, rootId)) hidden.add(id)
     }
-    return map
-  }, [wsSnap.items])
+    return hidden
+  }, [state.groups, hiddenGroupIds])
+  const hiddenSessionIds = useMemo(() => {
+    if (view.showHidden) return new Set()
+    const hidden = new Set()
+    for (const [sessionId, groupId] of Object.entries(state.assignments)) {
+      if (hiddenBranchIds.has(groupId)) hidden.add(sessionId)
+    }
+    return hidden
+  }, [view.showHidden, state.assignments, hiddenBranchIds])
 
-  // One global tree: every zone once, and one Loose bucket holding the
-  // unassigned sessions of every workspace.
+  // One global zone tree; unassigned sessions stay in one temporary area per
+  // workspace, matching the layout users had before the global-tree release.
   const activeRows = useMemo(() => catalog.filter(row => !row.archived), [catalog])
-  const sessionOrder = state.sessionOrder ?? {}
+  const sessionOrder = useMemo(
+    () => normalizeSessionOrder(state.sessionOrder ?? {}, wsSnap),
+    [state.sessionOrder, wsSnap],
+  )
   const byGroup = useMemo(() => {
     const map = new Map()
-    const loose = []
+    const loose = new Map()
     for (const row of activeRows) {
       const groupId = state.assignments[row.id]
       if (groupId !== undefined && groupIds.has(groupId)) {
@@ -331,16 +384,25 @@ function SessionGroupsBrowser({
         list.push(row)
         map.set(groupId, list)
       } else {
-        loose.push(row)
+        const key = row.workspaceId === undefined || row.workspaceId === null
+          ? LOOSE_ID
+          : looseContainerId(row.workspaceId)
+        const list = loose.get(key) ?? []
+        list.push(row)
+        loose.set(key, list)
       }
     }
     for (const [groupId, list] of map) sortRows(list, orderIndex(sessionOrder[groupId]))
-    sortRows(loose, orderIndex(sessionOrder[LOOSE_ID]))
+    for (const [key, list] of loose) sortRows(list, orderIndex(sessionOrder[key]))
     return { map, loose }
   }, [activeRows, state.assignments, groupIds, sessionOrder])
+  const countRows = useMemo(
+    () => view.showHidden ? activeRows : activeRows.filter(row => !hiddenSessionIds.has(row.id)),
+    [activeRows, hiddenSessionIds, view.showHidden],
+  )
   const counts = useMemo(
-    () => groupCounts(forest, state.assignments, activeRows.map(row => row.id)),
-    [forest, state.assignments, activeRows],
+    () => groupCounts(forest, state.assignments, countRows.map(row => row.id)),
+    [forest, state.assignments, countRows],
   )
   const archivedRows = useMemo(() => sortRows(catalog.filter(row => row.archived)), [catalog])
   const leadingSeats = useMemo(() => readSeats(ctx, 'sidebar.session.row.leading'), [ctx, seatRevision])
@@ -349,6 +411,26 @@ function SessionGroupsBrowser({
   const hoverSeats = useMemo(() => readSeats(ctx, 'sidebar.session.row.hover'), [ctx, seatRevision])
   const searchTokens = useMemo(() => parseSearchTokens(query), [query])
   const tempLabel = tt('panel.temp')
+  const tempBuckets = useMemo(() => {
+    const buckets = (wsSnap.items ?? []).map(workspace => {
+      const key = looseContainerId(workspace.workspaceId)
+      return {
+        key,
+        workspaceId: workspace.workspaceId,
+        title: workspace.title,
+        path: workspace.path,
+        rows: byGroup.loose.get(key) ?? [],
+      }
+    })
+    const unknown = byGroup.loose.get(LOOSE_ID)
+    if (unknown && unknown.length > 0) {
+      buckets.push({ key: LOOSE_ID, workspaceId: null, title: '', path: '', rows: unknown })
+    }
+    return buckets
+  }, [wsSnap.items, byGroup])
+  const tempLabelFor = useCallback(bucket => bucket.workspaceId === null
+    ? tempLabel
+    : tt('panel.tempWorkspace', { name: bucket.title }), [tempLabel, tt])
   const groupNameMatches = useCallback((name) => {
     if (searchTokens.length === 0) return false
     const lower = String(name).toLocaleLowerCase()
@@ -370,15 +452,24 @@ function SessionGroupsBrowser({
     for (const group of state.groups) if (groupNameMatches(group.name)) mark(group)
     return out
   }, [state.groups, searchTokens, groupNameMatches])
-  const looseForced = groupNameMatches(tempLabel)
+  const forcedTempKeys = useMemo(() => {
+    const out = new Set()
+    if (searchTokens.length === 0) return out
+    for (const bucket of tempBuckets) {
+      if (groupNameMatches(tempLabelFor(bucket))) out.add(bucket.key)
+    }
+    return out
+  }, [tempBuckets, searchTokens, groupNameMatches, tempLabelFor])
   const containerKeyOf = useCallback((sessionId) => {
     const assigned = state.assignments[sessionId]
-    return assigned !== undefined && groupIds.has(assigned) ? assigned : LOOSE_ID
-  }, [state.assignments, groupIds])
-  const rowsOfContainer = useCallback((containerKey) => {
-    if (containerKey === LOOSE_ID) return byGroup.loose
-    return byGroup.map.get(containerKey) ?? []
-  }, [byGroup])
+    if (assigned !== undefined && groupIds.has(assigned)) return assigned
+    const workspaceId = workspaceOf.get(sessionId)
+    return workspaceId === undefined ? LOOSE_ID : looseContainerId(workspaceId)
+  }, [state.assignments, groupIds, workspaceOf])
+  const rowsOfContainer = useCallback(
+    containerKey => byGroup.map.get(containerKey) ?? byGroup.loose.get(containerKey) ?? [],
+    [byGroup],
+  )
   const matches = useCallback((row) => {
     if (searchTokens.length === 0) return true
     const title = row.title.toLocaleLowerCase()
@@ -390,9 +481,9 @@ function SessionGroupsBrowser({
   const rowVisible = useCallback((row) => {
     if (searchTokens.length === 0) return true
     const container = containerKeyOf(row.id)
-    const forced = container === LOOSE_ID ? looseForced : forcedGroupIds.has(container)
+    const forced = forcedTempKeys.has(container) || forcedGroupIds.has(container)
     return forced || matches(row)
-  }, [searchTokens, containerKeyOf, looseForced, forcedGroupIds, matches])
+  }, [searchTokens, containerKeyOf, forcedTempKeys, forcedGroupIds, matches])
   const snippets = useMemo(() => {
     if (searchTokens.length === 0) return new Map()
     const map = new Map()
@@ -411,9 +502,10 @@ function SessionGroupsBrowser({
   }, [searchTokens, contentHits, activeRows])
   const matchCount = useMemo(() => {
     if (searchTokens.length === 0) return 0
-    const rows = view.showArchived ? catalog : activeRows
+    const searchable = view.showHidden ? catalog : catalog.filter(row => !hiddenSessionIds.has(row.id))
+    const rows = view.showArchived ? searchable : searchable.filter(row => !row.archived)
     return rows.filter(row => row.archived ? matches(row) : rowVisible(row)).length
-  }, [catalog, activeRows, view.showArchived, searchTokens, matches, rowVisible])
+  }, [catalog, hiddenSessionIds, view.showArchived, view.showHidden, searchTokens, matches, rowVisible])
   const currentWorkspaceId = useMemo(() => {
     const currentRow = catalog.find(row => row.current)
     const workspaceId = currentRow ? workspaceOf.get(currentRow.id) : undefined
@@ -450,7 +542,7 @@ function SessionGroupsBrowser({
     }))
   }, [loaded, wsSnap.pinnedSessionIds, state.groups, state.assignments, commit])
 
-  // Startup layout: every zone starts folded, and the single Loose bucket
+  // Startup layout: every zone starts folded; each workspace's temporary area
   // starts open so existing sessions are immediately visible.
   useEffect(() => {
     if (startupLayoutRef.current) return
@@ -458,10 +550,25 @@ function SessionGroupsBrowser({
     startupLayoutRef.current = true
     const collapsed = {}
     for (const group of state.groups) collapsed[group.id] = true
+    for (const workspace of wsSnap.items ?? []) collapsed[looseContainerId(workspace.workspaceId)] = false
     collapsed[LOOSE_ID] = false
     collapsed.__archived__ = true
     updateView({ collapsed })
-  }, [loaded, state.groups, updateView])
+  }, [loaded, state.groups, wsSnap.items, updateView])
+
+  // v1 stored one Loose order for all workspaces. Split it once into
+  // per-workspace orders after the workspace membership is known; this is a
+  // normal save (and therefore automatically backed up by the Host).
+  useEffect(() => {
+    if (!loaded || !hostReadyRef.current || looseOrderMigratedRef.current) return
+    if (!Array.isArray(stateRef.current.sessionOrder?.[LOOSE_ID])) return
+    if (!(wsSnap.items?.length > 0)) return
+    looseOrderMigratedRef.current = true
+    commit(current => {
+      if (!Array.isArray(current.sessionOrder?.[LOOSE_ID])) return current
+      return { ...current, sessionOrder: normalizeSessionOrder(current.sessionOrder, wsSnap) }
+    })
+  }, [loaded, wsSnap, commit])
 
   function toggleViewKey(key) {
     const collapsed = { ...viewRef.current.collapsed }
@@ -524,25 +631,98 @@ function SessionGroupsBrowser({
     })
   }
 
+  function hideGroup(groupId) {
+    commit(current => {
+      const hidden = current.hiddenGroupIds ?? []
+      if (hidden.includes(groupId)) return current
+      return { ...current, hiddenGroupIds: [...hidden, groupId] }
+    })
+  }
+
+  function unhideGroup(groupId) {
+    const byId = new Map(stateRef.current.groups.map(group => [group.id, group]))
+    const hidden = new Set(stateRef.current.hiddenGroupIds ?? [])
+    const seen = new Set()
+    let cursor = byId.get(groupId)
+    // Revealing a child inside a hidden parent must also clear the parent's
+    // hidden flag, otherwise the branch would stay hidden.
+    while (cursor !== undefined && !seen.has(cursor.id)) {
+      seen.add(cursor.id)
+      hidden.delete(cursor.id)
+      cursor = cursor.parentId === null ? undefined : byId.get(cursor.parentId)
+    }
+    commit(current => ({
+      ...current,
+      hiddenGroupIds: (current.hiddenGroupIds ?? []).filter(id => hidden.has(id)),
+    }))
+  }
+
   function deleteGroup(groupId) {
     const group = stateRef.current.groups.find(candidate => candidate.id === groupId)
-    if (!group) return
-    const parentId = group.parentId
+    if (!group) return false
     const removed = new Set([groupId, ...descendantIds(stateRef.current.groups, groupId)])
-    commit(current => {
+    return commit(current => {
+      const removedSessions = new Set(Object.entries(current.assignments)
+        .filter(([, assigned]) => removed.has(assigned))
+        .map(([sessionId]) => sessionId))
       const assignments = {}
       for (const [sessionId, assigned] of Object.entries(current.assignments)) {
         if (!removed.has(assigned)) assignments[sessionId] = assigned
       }
+      const sessionOrder = {}
+      for (const [containerId, list] of Object.entries(current.sessionOrder ?? {})) {
+        if (removed.has(containerId)) continue
+        const next = list.filter(sessionId => !removedSessions.has(sessionId))
+        if (next.length > 0) sessionOrder[containerId] = next
+      }
       return {
         ...current,
         groups: current.groups
-          .filter(candidate => !removed.has(candidate.id))
-          .map(candidate => removed.has(candidate.parentId) ? { ...candidate, parentId } : candidate),
+          .filter(candidate => !removed.has(candidate.id)),
         assignments,
         pinnedGroupIds: (current.pinnedGroupIds ?? []).filter(id => !removed.has(id)),
+        hiddenGroupIds: (current.hiddenGroupIds ?? []).filter(id => !removed.has(id)),
+        sessionOrder,
       }
     })
+  }
+
+  function deletePlanFor(groupId) {
+    const current = stateRef.current
+    const group = current.groups.find(candidate => candidate.id === groupId)
+    if (!group) return null
+    const removed = new Set([groupId, ...descendantIds(current.groups, groupId)])
+    const sessionIds = []
+    for (const [sessionId, assigned] of Object.entries(current.assignments)) {
+      if (removed.has(assigned)) sessionIds.push(sessionId)
+    }
+    const byId = new Map(catalog.map(row => [row.id, row]))
+    const rows = sessionIds.map(sessionId => byId.get(sessionId)).filter(Boolean)
+    const active = rows.filter(row => !row.archived && (statusOf(row).running || statusOf(row).pending))
+    return { group, removed, sessionIds, rows, active }
+  }
+
+  async function archiveAndDeleteGroup(groupId, stopActivity) {
+    const plan = deletePlanFor(groupId)
+    if (!plan) return tt('toast.actionFailed')
+    if (typeof ctx.workspaces.archiveSession !== 'function') return tt('toast.archiveFailed')
+    for (const row of plan.rows) {
+      if (row.archived) continue
+      try {
+        if (stopActivity) await ctx.workspaces.archiveSession(row.id, { stopActivity: true })
+        else await ctx.workspaces.archiveSession(row.id)
+      } catch (error) {
+        console.warn('[session-zones] cannot archive a session before deleting its folder:', error)
+        if (!stopActivity && error?.rpcError?.code === 'workspace/session-active') {
+          setDialog({ type: 'deleteGroup', groupId, requireStop: true })
+        }
+        return tt('toast.archiveFailed')
+      }
+    }
+    if (!deleteGroup(groupId)) return tt('toast.actionFailed')
+    setDialog(null)
+    showToast(tt('toast.deleteDone', { n: plan.sessionIds.length }))
+    return ''
   }
 
   async function createSession(workspaceId, groupId) {
@@ -616,12 +796,13 @@ function SessionGroupsBrowser({
       String(now.getMinutes()).padStart(2, '0'),
     ].join('')
     const blob = new Blob([JSON.stringify({
-      version: 1,
+      version: STATE_VERSION,
       exportedAt: now.toISOString(),
       groups: state.groups,
       assignments: state.assignments,
       pinnedGroupIds: state.pinnedGroupIds ?? [],
-      sessionOrder: state.sessionOrder ?? {},
+      hiddenGroupIds: state.hiddenGroupIds ?? [],
+      sessionOrder: normalizeSessionOrder(state.sessionOrder, wsSnap),
     }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -654,6 +835,7 @@ function SessionGroupsBrowser({
   function collapseAll() {
     const collapsed = {}
     for (const group of state.groups) collapsed[group.id] = true
+    for (const workspace of wsSnap.items ?? []) collapsed[looseContainerId(workspace.workspaceId)] = true
     collapsed[LOOSE_ID] = true
     collapsed.__archived__ = true
     updateView({ collapsed })
@@ -662,6 +844,7 @@ function SessionGroupsBrowser({
   function expandAll() {
     const collapsed = {}
     for (const group of state.groups) collapsed[group.id] = false
+    for (const workspace of wsSnap.items ?? []) collapsed[looseContainerId(workspace.workspaceId)] = false
     collapsed[LOOSE_ID] = false
     collapsed.__archived__ = false
     updateView({ collapsed })
@@ -734,6 +917,13 @@ function SessionGroupsBrowser({
         path: workspace.path,
         displayTitle: workspace.title,
       },
+    }
+  }
+
+  function zoneTarget(group) {
+    return {
+      kind: 'dsh-session-zone',
+      value: { groupId: group.id, displayTitle: group.name },
     }
   }
 
@@ -900,6 +1090,13 @@ function SessionGroupsBrowser({
       return
     }
     const containerKey = containerKeyOf(targetRow.id)
+    if (isLooseContainerId(containerKey)) {
+      const draggedWorkspace = workspaceOf.get(draggedId)
+      if (draggedWorkspace !== targetRow.workspaceId) {
+        clearDrag()
+        return
+      }
+    }
     const containerRows = rowsOfContainer(containerKey)
     const orderedIds = insertRelative(containerRows.map(row => row.id), draggedId, targetRow.id, place)
     if (orderedIds === null) {
@@ -908,7 +1105,7 @@ function SessionGroupsBrowser({
     }
     commit(current => {
       const assignments = { ...current.assignments }
-      if (containerKey === LOOSE_ID) delete assignments[draggedId]
+      if (isLooseContainerId(containerKey)) delete assignments[draggedId]
       else assignments[draggedId] = containerKey
       const nextOrder = {}
       for (const [key, list] of Object.entries(current.sessionOrder ?? {})) {
@@ -921,6 +1118,7 @@ function SessionGroupsBrowser({
   }
 
   function subtreeHasMatch(node, forced) {
+    if (!view.showHidden && hiddenBranchIds.has(node.group.id)) return false
     if (forced) return true
     if (groupNameMatches(node.group.name)) return true
     const rows = byGroup.map.get(node.group.id) ?? []
@@ -983,6 +1181,8 @@ function SessionGroupsBrowser({
       onDragOver: (event) => {
         const drag = dragRef.current
         if (!drag || drag.kind !== 'session' || drag.id === row.id || row.archived) return
+        const container = containerKeyOf(row.id)
+        if (isLooseContainerId(container) && workspaceOf.get(drag.id) !== row.workspaceId) return
         event.preventDefault()
         event.stopPropagation()
         try { event.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
@@ -1037,6 +1237,8 @@ function SessionGroupsBrowser({
   }
 
   function renderGroup(node, depth, forced) {
+    const hidden = hiddenBranchIds.has(node.group.id)
+    if (hidden && !view.showHidden) return null
     const allRows = byGroup.map.get(node.group.id) ?? []
     const selfForced = forced || groupNameMatches(node.group.name)
     const rows = selfForced ? allRows : allRows.filter(matches)
@@ -1057,7 +1259,8 @@ function SessionGroupsBrowser({
         className: 'dsz-group'
           + (pressed?.kind === 'zone' && pressed.id === node.group.id ? ' is-pressed' : '')
           + (isDragging ? ' is-dragging' : '')
-          + (isDropInto ? ' is-drop-into' : ''),
+          + (isDropInto ? ' is-drop-into' : '')
+          + (hidden ? ' is-hidden-folder' : ''),
         style: { paddingLeft: (8 + depth * 14) + 'px' },
         draggable: true,
         onMouseDown: (event) => {
@@ -1066,6 +1269,7 @@ function SessionGroupsBrowser({
           setPressed({ kind: 'zone', id: node.group.id })
         },
         onClick: () => toggleGroupCollapsed(node.group.id),
+        onContextMenu: event => openMenu(zoneTarget(node.group), event),
         onDragStart: (event) => {
           event.stopPropagation()
           startDrag(event, 'zone', node.group.id)
@@ -1125,6 +1329,7 @@ function SessionGroupsBrowser({
         h(IconChevron, { size: 14, className: 'dsz-chevron' + (collapsed ? '' : ' is-open') }),
         h(IconFolder, { size: 15 }),
         h('span', { className: 'dsz-name' }, node.group.name),
+        hidden ? h('span', { className: 'dsz-hidden-mark' }, tt('group.hidden')) : null,
         isPinned ? h(IconPin, { size: 12, className: 'dsz-pin-mark' }) : null,
         h('span', { className: 'dsz-count' }, searchTokens.length > 0 ? rows.length : (counts.get(node.group.id) ?? 0)),
         h('span', { className: 'dsz-actions' },
@@ -1169,29 +1374,35 @@ function SessionGroupsBrowser({
     )
   }
 
-  function renderLoose(depth, forced) {
-    const allRows = byGroup.loose
-    const selfForced = forced || looseForced
+  function renderTempArea(bucket, depth) {
+    const allRows = bucket.rows
+    const selfForced = forcedTempKeys.has(bucket.key)
     const rows = selfForced ? allRows : allRows.filter(matches)
     if (searchTokens.length > 0 && rows.length === 0) return null
-    const collapsed = searchTokens.length === 0 && view.collapsed[LOOSE_ID] === true
-    const isDropInto = dropMark?.kind === 'into' && dropMark.id === LOOSE_ID
+    const collapsed = searchTokens.length === 0 && view.collapsed[bucket.key] === true
+    const isDropInto = dropMark?.kind === 'into' && dropMark.id === bucket.key
+    const acceptsDrag = (drag) => {
+      if (!drag || drag.kind !== 'session') return false
+      const draggedWorkspace = workspaceOf.get(drag.id)
+      return bucket.workspaceId === null ? draggedWorkspace === undefined : draggedWorkspace === bucket.workspaceId
+    }
     return h('div', { role: 'treeitem', 'aria-level': depth + 1, 'aria-expanded': !collapsed },
       h('div', {
         className: 'dsz-group' + (isDropInto ? ' is-drop-into' : ''),
         style: { paddingLeft: (8 + depth * 14) + 'px' },
-        onClick: () => toggleViewKey(LOOSE_ID),
+        title: bucket.path || tempLabelFor(bucket),
+        onClick: () => toggleViewKey(bucket.key),
         onDragOver: (event) => {
           const drag = dragRef.current
-          if (!drag || drag.kind !== 'session') return
+          if (!acceptsDrag(drag)) return
           event.preventDefault()
           event.stopPropagation()
           try { event.dataTransfer.dropEffect = 'move' } catch { /* ignore */ }
-          setDropMark({ kind: 'into', id: LOOSE_ID })
+          setDropMark({ kind: 'into', id: bucket.key })
         },
         onDrop: (event) => {
           const drag = dragRef.current
-          if (!drag || drag.kind !== 'session') return
+          if (!acceptsDrag(drag)) return
           event.preventDefault()
           event.stopPropagation()
           moveSession(drag.id, null)
@@ -1200,13 +1411,16 @@ function SessionGroupsBrowser({
       },
         h(IconChevron, { size: 14, className: 'dsz-chevron' + (collapsed ? '' : ' is-open') }),
         h(IconFolder, { size: 15 }),
-        h('span', { className: 'dsz-name' }, tempLabel),
+        h('span', { className: 'dsz-name' }, tempLabelFor(bucket)),
         h('span', { className: 'dsz-count' }, searchTokens.length > 0 ? rows.length : allRows.length),
         h('span', { className: 'dsz-actions' },
           h(IconButton, {
             label: tt('browser.newSession'),
             icon: h(IconPlus, { size: 14 }),
-            onClick: () => requestNewSession(null),
+            onClick: () => {
+              if (bucket.workspaceId === null) requestNewSession(null)
+              else void createSession(bucket.workspaceId, null)
+            },
           }),
         ),
       ),
@@ -1216,7 +1430,10 @@ function SessionGroupsBrowser({
 
   function renderArchived() {
     if (!view.showArchived) return null
-    const rows = searchTokens.length === 0 ? archivedRows : archivedRows.filter(matches)
+    const visibleArchived = view.showHidden
+      ? archivedRows
+      : archivedRows.filter(row => !hiddenSessionIds.has(row.id))
+    const rows = searchTokens.length === 0 ? visibleArchived : visibleArchived.filter(matches)
     if (rows.length === 0) return null
     const collapsed = view.collapsed.__archived__ !== false
     return h('div', { role: 'treeitem', 'aria-level': 1, 'aria-expanded': !collapsed },
@@ -1240,8 +1457,14 @@ function SessionGroupsBrowser({
     )
   }
 
-  const syncClass = sync === 'saving' ? ' is-saving' : (sync === 'error' ? ' is-error' : '')
-  const syncLabel = sync === 'saving' ? tt('panel.saving') : (sync === 'error' ? tt('panel.offline') : tt('panel.saved'))
+  const syncClass = sync === 'saving'
+    ? ' is-saving'
+    : (sync === 'error' || sync === 'stale' ? ' is-error' : '')
+  const syncLabel = sync === 'saving'
+    ? tt('panel.saving')
+    : (sync === 'stale'
+      ? tt('panel.stale')
+      : (sync === 'error' ? tt('panel.offline') : tt('panel.saved')))
 
   if (!wide) {
     return h('div', { className: 'dsz-rail' },
@@ -1264,6 +1487,18 @@ function SessionGroupsBrowser({
   bridge.newSession = (workspaceId) => {
     void createSession(workspaceId, null)
   }
+  bridge.toggleGroupPin = toggleGroupPin
+  bridge.hideGroup = hideGroup
+  bridge.unhideGroup = unhideGroup
+  bridge.renameGroup = (groupId) => setDialog({ type: 'renameGroup', groupId })
+  bridge.newSessionInGroup = (groupId) => requestNewSession(groupId)
+  bridge.deleteGroup = (groupId) => setDialog({ type: 'deleteGroup', groupId })
+
+  const deletePlan = dialog !== null && dialog.type === 'deleteGroup'
+    ? deletePlanFor(dialog.groupId)
+    : null
+  const deleteRequiresStop = deletePlan !== null
+    && (deletePlan.active.length > 0 || dialog.requireStop === true)
 
   return h('div', { className: 'dsz-browser' },
     h('div', { className: 'dsz-bhead' },
@@ -1326,6 +1561,11 @@ function SessionGroupsBrowser({
             items: [
               { label: tt('operate.export'), onSelect: exportState },
               { label: tt('operate.import'), onSelect: () => fileRef.current?.click() },
+              {
+                label: tt('operate.showHidden'),
+                checked: view.showHidden === true,
+                onSelect: () => updateView({ showHidden: !view.showHidden }),
+              },
               { separator: true },
               { label: tt('operate.help'), onSelect: () => setDialog({ type: 'help' }) },
             ],
@@ -1376,7 +1616,7 @@ function SessionGroupsBrowser({
       !loaded && catalog.length === 0 ? h('div', { className: 'dsz-empty' }, tt('panel.loading')) : null,
       loaded && catalog.length === 0 ? h('div', { className: 'dsz-empty' }, tt('panel.empty')) : null,
       forest.map(node => renderGroup(node, 0, false)),
-      renderLoose(0, false),
+      tempBuckets.map(bucket => renderTempArea(bucket, 0)),
       renderArchived(),
       searchTokens.length > 0 && matchCount === 0
         ? h('div', { className: 'dsz-empty' }, tt('search.noMatches'))
@@ -1446,16 +1686,27 @@ function SessionGroupsBrowser({
         onCancel: () => setDialog(null),
       })
       : null,
-    dialog !== null && dialog.type === 'deleteGroup'
-      ? h(ConfirmDialog, {
+    dialog !== null && dialog.type === 'deleteGroup' && deletePlan !== null
+      ? h(ActionConfirmDialog, {
         tt,
         title: tt('dialog.deleteGroup'),
-        message: tt('dialog.deleteGroupText', {
-          name: stateRef.current.groups.find(group => group.id === dialog.groupId)?.name ?? '',
-        }),
-        confirmLabel: tt('action.delete'),
+        message: deleteRequiresStop
+          ? tt('dialog.deleteGroupActiveText', {
+            name: deletePlan.group.name,
+            active: Math.max(1, deletePlan.active.length),
+            sessions: deletePlan.sessionIds.length,
+          })
+          : tt('dialog.deleteGroupText', {
+            name: deletePlan.group.name,
+            subfolders: deletePlan.removed.size - 1,
+            sessions: deletePlan.sessionIds.length,
+          }),
+        busyMessage: tt('dialog.archiving'),
+        confirmLabel: deleteRequiresStop
+          ? tt('action.stopAndArchive')
+          : (deletePlan.sessionIds.length > 0 ? tt('action.deleteAndArchive') : tt('action.delete')),
         danger: true,
-        onConfirm: () => { deleteGroup(dialog.groupId); setDialog(null) },
+        onConfirm: () => archiveAndDeleteGroup(dialog.groupId, deleteRequiresStop),
         onCancel: () => setDialog(null),
       })
       : null,
@@ -1516,6 +1767,7 @@ function SessionGroupsBrowser({
             groups: data.groups,
             assignments: data.assignments,
             pinnedGroupIds: data.pinnedGroupIds ?? [],
+            hiddenGroupIds: data.hiddenGroupIds ?? [],
             sessionOrder: data.sessionOrder ?? {},
           }))
           setDialog(null)

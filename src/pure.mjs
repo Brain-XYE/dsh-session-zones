@@ -6,7 +6,9 @@
  * can be tested with `node --test`.
  */
 
-export const STATE_VERSION = 1
+export const STATE_VERSION = 2
+/** State written by 1.0 and 1.1.0/1.1.1; still read and migrated automatically. */
+export const LEGACY_STATE_VERSION = 1
 export const MAX_GROUPS = 500
 export const MAX_ASSIGNMENTS = 5000
 export const MAX_DEPTH = 32
@@ -14,6 +16,8 @@ export const MAX_NAME_LENGTH = 60
 export const MAX_ID_LENGTH = 64
 /** Container id used for sessions that are not assigned to any zone. */
 export const LOOSE_ID = '__loose__'
+/** Prefix of the per-workspace Loose containers introduced in state version 2. */
+export const LOOSE_KEY_PREFIX = LOOSE_ID + ':'
 /** Upper bound of whitespace-separated search keywords. */
 export const MAX_SEARCH_TOKENS = 5
 
@@ -25,9 +29,23 @@ export function emptyState() {
     groups: [],
     assignments: {},
     pinnedGroupIds: [],
+    hiddenGroupIds: [],
     sessionOrder: {},
     updatedAt: 0,
   }
+}
+
+/** Ordered-session container id for one workspace's temporary area. */
+export function looseContainerId(workspaceId) {
+  return LOOSE_KEY_PREFIX + String(workspaceId ?? '')
+}
+
+/** Whether an ordered-session container id addresses a temporary area. */
+export function isLooseContainerId(containerId) {
+  return containerId === LOOSE_ID
+    || (typeof containerId === 'string'
+      && containerId.startsWith(LOOSE_KEY_PREFIX)
+      && containerId.length > LOOSE_KEY_PREFIX.length)
 }
 
 function invalid(error) {
@@ -95,8 +113,10 @@ export function siblingNameConflict(groups, parentId, name, excludeId) {
  */
 export function validateState(raw) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return invalid('state must be an object')
-  const version = raw.version === undefined ? STATE_VERSION : raw.version
-  if (version !== STATE_VERSION) return invalid(`unsupported state version: ${String(version)}`)
+  const version = raw.version === undefined ? LEGACY_STATE_VERSION : raw.version
+  if (version !== LEGACY_STATE_VERSION && version !== STATE_VERSION) {
+    return invalid(`unsupported state version: ${String(version)}`)
+  }
   if (!Array.isArray(raw.groups)) return invalid('groups must be an array')
   if (raw.groups.length > MAX_GROUPS) return invalid(`too many groups (max ${MAX_GROUPS})`)
 
@@ -107,6 +127,9 @@ export function validateState(raw) {
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return invalid('invalid group row')
     const id = typeof input.id === 'string' ? input.id.trim() : ''
     if (id === '' || id.length > MAX_ID_LENGTH) return invalid('invalid group id')
+    // Only the exact legacy key is reserved. A user-imported group id that
+    // happens to start with the Loose prefix stays valid: rejecting it would
+    // invalidate a previously accepted v1 state during upgrade.
     if (id === LOOSE_ID) return invalid('group id is reserved')
     if (ids.has(id)) return invalid(`duplicate group id: ${id}`)
     ids.add(id)
@@ -176,7 +199,7 @@ export function validateState(raw) {
     if (containerId === '__proto__' || containerId === 'constructor' || containerId === 'prototype') {
       return invalid('invalid container id in sessionOrder')
     }
-    if (containerId !== LOOSE_ID && !ids.has(containerId)) continue
+    if (!isLooseContainerId(containerId) && !ids.has(containerId)) continue
     if (!Array.isArray(list)) return invalid(`invalid sessionOrder list for ${containerId}`)
     const order = []
     for (const sessionId of list) {
@@ -210,11 +233,23 @@ export function validateState(raw) {
     }
   }
 
+  const hiddenGroupIds = []
+  if (raw.hiddenGroupIds !== undefined && raw.hiddenGroupIds !== null) {
+    if (!Array.isArray(raw.hiddenGroupIds)) return invalid('hiddenGroupIds must be an array')
+    const seenHidden = new Set()
+    for (const groupId of raw.hiddenGroupIds) {
+      if (typeof groupId !== 'string') return invalid('invalid hidden group id')
+      if (!ids.has(groupId) || seenHidden.has(groupId)) continue
+      seenHidden.add(groupId)
+      hiddenGroupIds.push(groupId)
+    }
+  }
+
   const revision = Number.isInteger(raw.revision) && raw.revision >= 0 ? raw.revision : 0
   const updatedAt = Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
   return {
     ok: true,
-    state: { version: STATE_VERSION, revision, groups, assignments, pinnedGroupIds, sessionOrder, updatedAt },
+    state: { version: STATE_VERSION, revision, groups, assignments, pinnedGroupIds, hiddenGroupIds, sessionOrder, updatedAt },
   }
 }
 
@@ -334,4 +369,63 @@ export function withoutSessionFromOrder(orderMap, sessionId) {
     if (next.length > 0) out[containerId] = next
   }
   return out
+}
+
+/**
+ * Split the v1 global Loose order into one order list per workspace. Entries
+ * whose workspace is no longer known stay in the legacy container so no order
+ * silently disappears. Existing per-workspace lists win for entries already
+ * present there; this migration is additive and only runs when the legacy key
+ * exists.
+ */
+export function splitLooseOrder(orderMap, workspaceBySession) {
+  const legacy = orderMap?.[LOOSE_ID]
+  if (!Array.isArray(legacy)) return orderMap ?? {}
+  const next = {}
+  const placed = new Set()
+  for (const [containerId, list] of Object.entries(orderMap ?? {})) {
+    if (containerId === LOOSE_ID) continue
+    const copied = []
+    for (const sessionId of Array.isArray(list) ? list : []) {
+      if (typeof sessionId !== 'string' || placed.has(sessionId)) continue
+      placed.add(sessionId)
+      copied.push(sessionId)
+    }
+    if (copied.length > 0) next[containerId] = copied
+  }
+  const unknown = []
+  for (const sessionId of legacy) {
+    if (typeof sessionId !== 'string' || sessionId === '' || placed.has(sessionId)) continue
+    const workspaceId = workspaceBySession instanceof Map
+      ? workspaceBySession.get(sessionId)
+      : workspaceBySession?.[sessionId]
+    if (workspaceId === undefined || workspaceId === null || workspaceId === '') {
+      unknown.push(sessionId)
+      continue
+    }
+    const containerId = looseContainerId(workspaceId)
+    const list = next[containerId] ?? []
+    list.push(sessionId)
+    next[containerId] = list
+    placed.add(sessionId)
+  }
+  if (unknown.length > 0) next[LOOSE_ID] = unknown
+  return next
+}
+
+/**
+ * The nearest hidden group on the path from the root to `groupId`, including
+ * the group itself. `null` when neither it nor an ancestor is hidden.
+ */
+export function hiddenGroupRoot(groups, hiddenGroupIds, groupId) {
+  const byId = new Map(groups.map(group => [group.id, group]))
+  const hidden = new Set(hiddenGroupIds ?? [])
+  const seen = new Set()
+  let cursor = byId.get(groupId)
+  while (cursor !== undefined && !seen.has(cursor.id)) {
+    seen.add(cursor.id)
+    if (hidden.has(cursor.id)) return cursor.id
+    cursor = cursor.parentId === null ? undefined : byId.get(cursor.parentId)
+  }
+  return null
 }

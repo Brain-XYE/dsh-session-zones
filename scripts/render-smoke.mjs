@@ -106,40 +106,54 @@ const now = Date.now()
 // back to them, which is what keeps an upgraded install from losing its tree
 // and collapsed layout for one render.
 let legacyStorage = true
+let showHiddenView = false
 const cachedState = {
-  version: 1,
+  version: 2,
   revision: 4,
   groups: [
     { id: 'g-course', name: '课程学习', parentId: null, order: 0 },
     { id: 'g-csapp', name: 'csapp', parentId: 'g-course', order: 0 },
+    { id: 'g-hidden', name: '隐藏目录', parentId: null, order: 1 },
   ],
-  assignments: { 's-1': 'g-csapp' },
+  assignments: { 's-1': 'g-csapp', 's-5': 'g-hidden' },
   pinnedGroupIds: ['g-course'],
+  hiddenGroupIds: ['g-hidden'],
   sessionOrder: { 'g-csapp': ['s-1'] },
   updatedAt: now,
 }
 
 const workspacesSnapshot = {
-  items: [{
-    workspaceId: 'ws-1',
-    title: 'dsh工作区',
-    path: 'C:/Users/qianj/Desktop/dsh工作区',
-  sessionIds: ['s-1', 's-2', 's-3'],
-  }],
+  items: [
+    {
+      workspaceId: 'ws-1',
+      title: 'dsh工作区',
+      path: 'C:/Users/qianj/Desktop/dsh工作区',
+      sessionIds: ['s-1', 's-2', 's-3'],
+    },
+    {
+      workspaceId: 'ws-2',
+      title: '项目二',
+      path: 'C:/second',
+      sessionIds: ['s-4', 's-5'],
+    },
+  ],
   archivedSessionIds: [],
   pinnedSessionIds: [],
 }
 
 const sessionsSnapshot = {
-  ids: ['s-1', 's-2', 's-3'],
+  ids: ['s-1', 's-2', 's-3', 's-4', 's-5'],
   byId: {
     's-1': { displayTitle: 'CSAPP作业', title: 'CSAPP作业', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user' },
     's-2': { displayTitle: '天气', title: '天气', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user' },
     's-3': { displayTitle: '新会话', title: '', cwd: 'C:/w', updatedAt: now, running: false, origin: 'user', blank: true, retainedBy: { mainView: 1 } },
+    's-4': { displayTitle: '第二个项目', title: '第二个项目', cwd: 'C:/second', updatedAt: now, running: false, origin: 'user' },
+    's-5': { displayTitle: '隐藏会话', title: '隐藏会话', cwd: 'C:/second', updatedAt: now, running: false, origin: 'user' },
   },
 }
 
 const leadingSeat = (props) => React.createElement('span', { className: 'fake-leading' }, 'LEADING')
+const openedMenus = []
 
 const sandbox = {
   console,
@@ -158,7 +172,12 @@ const sandbox = {
       const viewKey = legacyStorage ? 'dsh.session-groups.view.v1' : 'dsh.session-zones.view.v1'
       if (key === cacheKey) return JSON.stringify(cachedState)
       // Start with both groups expanded so the whole tree is rendered here.
-      if (key === viewKey) return JSON.stringify({ collapsed: { 'g-course': false, 'g-csapp': false } })
+      if (key === viewKey) {
+        return JSON.stringify({
+          collapsed: { 'g-course': false, 'g-csapp': false, 'g-hidden': false },
+          showHidden: showHiddenView,
+        })
+      }
       return null
     },
     setItem: () => {},
@@ -201,7 +220,7 @@ sandbox.window.__ModuleLoader__ = {
         subscribe: () => () => {},
       },
       contextMenus: {
-        open: () => {},
+        open: (target, point) => { openedMenus.push({ target, point }) },
         register: () => () => {},
       },
       workspaces: {
@@ -247,10 +266,14 @@ assert.ok(text.includes('CSAPP作业'), 'assigned session renders')
 assert.ok(text.includes('天气'), 'loose session renders')
 assert.ok(!text.includes('dsh工作区'), 'workspaces are no longer tree rows')
 assert.ok(text.includes('LEADING'), 'official leading seat is mounted')
-assert.ok(text.includes('panel.temp'), 'the single global Loose bucket renders')
+assert.equal((text.match(/panel\.tempWorkspace/g) || []).length, 2, 'each workspace gets its own Loose bucket')
+assert.ok(text.includes('第二个项目'), 'a second workspace Loose session renders')
+assert.ok(!text.includes('隐藏会话') && !text.includes('隐藏目录'), 'hidden folders and their sessions stay hidden by default')
 assert.ok(!text.includes('dsz-hovercard'), 'the hover card stays closed until hovered')
 assert.ok(code.includes("tt('operate.label')"), 'the Operations entry replaces the import/export icons')
-assert.ok(code.includes('sessionOrder: next.sessionOrder'), 'the save payload must carry sessionOrder')
+assert.ok(code.includes('sessionOrder: normalizeSessionOrder(next.sessionOrder'), 'the save payload must carry sessionOrder')
+assert.ok(code.includes('hiddenGroupIds: next.hiddenGroupIds'), 'the save payload must carry hiddenGroupIds')
+assert.ok(code.includes("operate.showHidden"), 'the Operations menu exposes the hidden-folder toggle')
 
 const rowText = (node) => {
   const parts = []
@@ -288,6 +311,24 @@ assert.ok(blankRow, 'the current blank session row renders')
 assert.equal(blankRow.props.draggable, false, 'blank sessions are not draggable, like the official sidebar')
 assert.equal(blankRow.props.onDragStart, undefined, 'blank sessions cannot reference themselves')
 
+const groupRow = elements.find(node =>
+  typeof node.props?.className === 'string'
+  && node.props.className.split(' ').includes('dsz-group')
+  && rowText(node).includes('课程学习'))
+assert.ok(groupRow?.props.onContextMenu, 'the folder row opens a context menu')
+let prevented = false
+let stopped = false
+groupRow.props.onContextMenu({
+  clientX: 10,
+  clientY: 20,
+  preventDefault: () => { prevented = true },
+  stopPropagation: () => { stopped = true },
+})
+assert.equal(openedMenus.length, 1, 'the folder context menu is opened through the official menu service')
+assert.equal(openedMenus[0].target.kind, 'dsh-session-zone')
+assert.equal(openedMenus[0].target.value.groupId, 'g-course')
+assert.ok(prevented && stopped, 'the folder contextmenu event is consumed')
+
 // Guard the state payload: the Host drops unknown fields, so a save that
 // forgets pinnedGroupIds silently clears every group pin.
 assert.ok(
@@ -301,5 +342,12 @@ legacyStorage = false
 const freshTree = []
 flatten(registered(browserProps()), freshTree)
 assert.ok(freshTree.join('|').includes('课程学习'), 'the current cache key renders the tree')
+
+showHiddenView = true
+const hiddenTree = []
+flatten(registered(browserProps()), hiddenTree)
+const hiddenText = hiddenTree.join('|')
+assert.ok(hiddenText.includes('隐藏目录'), 'Show hidden folders reveals the folder')
+assert.ok(hiddenText.includes('隐藏会话'), 'Show hidden folders reveals its sessions')
 
 console.log('render-smoke ok:', tree.length + ' text nodes')

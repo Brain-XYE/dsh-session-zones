@@ -3,23 +3,28 @@ import assert from 'node:assert/strict'
 import {
   LOOSE_ID,
   MAX_DEPTH,
+  STATE_VERSION,
   applyGroupOrder,
   buildForest,
   descendantIds,
   emptyState,
   groupCounts,
   groupPath,
+  hiddenGroupRoot,
   insertRelative,
+  isLooseContainerId,
+  looseContainerId,
   normalizeName,
   parseSearchTokens,
   pruneAssignments,
+  splitLooseOrder,
   validateState,
   withoutSessionFromOrder,
   wouldCycle,
 } from '../src/pure.mjs'
 
 function stateWith(groups, assignments = {}) {
-  return { version: 1, revision: 0, groups, assignments, updatedAt: 0 }
+  return { version: STATE_VERSION, revision: 0, groups, assignments, updatedAt: 0 }
 }
 
 test('empty state is valid', () => {
@@ -181,8 +186,10 @@ test('normalizeName collapses whitespace', () => {
   assert.equal(normalizeName(undefined), '')
 })
 
-test('empty state carries an empty session order', () => {
+test('empty state is version 2 with empty order and hidden folders', () => {
   assert.deepEqual(emptyState().sessionOrder, {})
+  assert.deepEqual(emptyState().hiddenGroupIds, [])
+  assert.equal(emptyState().version, STATE_VERSION)
   assert.deepEqual(validateState(emptyState()).state.sessionOrder, {})
 })
 
@@ -251,4 +258,98 @@ test('withoutSessionFromOrder drops a session from every container', () => {
     a: ['s2'],
     [LOOSE_ID]: ['s3'],
   })
+})
+
+test('version 1 state migrates to version 2 without losing user data', () => {
+  const checked = validateState({
+    version: 1,
+    revision: 9,
+    groups: [{ id: 'a', name: 'A', parentId: null, order: 0 }],
+    assignments: { s1: 'a' },
+    pinnedGroupIds: ['a'],
+    sessionOrder: { a: ['s1'], [LOOSE_ID]: ['s2'] },
+    updatedAt: 123,
+  })
+  assert.equal(checked.ok, true)
+  assert.equal(checked.state.version, STATE_VERSION)
+  assert.deepEqual(checked.state.groups, [{ id: 'a', name: 'A', parentId: null, order: 0 }])
+  assert.deepEqual(checked.state.assignments, { s1: 'a' })
+  assert.deepEqual(checked.state.pinnedGroupIds, ['a'])
+  assert.deepEqual(checked.state.hiddenGroupIds, [])
+  assert.deepEqual(checked.state.sessionOrder, { a: ['s1'], [LOOSE_ID]: ['s2'] })
+  assert.equal(checked.state.revision, 9)
+  assert.equal(checked.state.updatedAt, 123)
+  assert.equal(validateState({ version: 3, groups: [], assignments: {} }).ok, false)
+})
+
+test('hiddenGroupIds are validated, pruned and de-duplicated', () => {
+  const checked = validateState({
+    version: STATE_VERSION,
+    groups: [
+      { id: 'a', name: 'A', parentId: null, order: 0 },
+      { id: 'b', name: 'B', parentId: 'a', order: 0 },
+    ],
+    assignments: {},
+    hiddenGroupIds: ['b', 'gone', 'b'],
+  })
+  assert.equal(checked.ok, true)
+  assert.deepEqual(checked.state.hiddenGroupIds, ['b'])
+  assert.equal(validateState({
+    version: STATE_VERSION,
+    groups: [],
+    assignments: {},
+    hiddenGroupIds: 'b',
+  }).ok, false)
+})
+
+test('per-workspace Loose containers are accepted while the exact legacy key stays reserved', () => {
+  const container = looseContainerId('ws-1')
+  assert.equal(container, LOOSE_ID + ':ws-1')
+  assert.equal(isLooseContainerId(container), true)
+  assert.equal(isLooseContainerId(LOOSE_ID), true)
+  assert.equal(isLooseContainerId('a'), false)
+  const checked = validateState({
+    version: STATE_VERSION,
+    groups: [{ id: 'a', name: 'A', parentId: null, order: 0 }],
+    assignments: {},
+    sessionOrder: { [container]: ['s1'] },
+  })
+  assert.equal(checked.ok, true)
+  assert.deepEqual(checked.state.sessionOrder, { [container]: ['s1'] })
+  assert.equal(validateState({
+    version: STATE_VERSION,
+    groups: [{ id: LOOSE_ID, name: 'bad', parentId: null, order: 0 }],
+    assignments: {},
+  }).ok, false)
+  assert.equal(validateState({
+    version: STATE_VERSION,
+    groups: [{ id: container, name: 'legacy id', parentId: null, order: 0 }],
+    assignments: {},
+  }).ok, true)
+})
+
+test('splitLooseOrder splits legacy order by workspace and keeps unknown entries', () => {
+  const map = new Map([['s1', 'w1'], ['s2', 'w2'], ['s3', 'w1']])
+  const next = splitLooseOrder({
+    [LOOSE_ID]: ['s2', 's1', 's3', 'missing'],
+    a: ['s1'],
+  }, map)
+  assert.deepEqual(next[looseContainerId('w1')], ['s3'])
+  assert.deepEqual(next[looseContainerId('w2')], ['s2'])
+  assert.deepEqual(next[LOOSE_ID], ['missing'])
+  assert.deepEqual(next.a, ['s1'])
+  assert.deepEqual(splitLooseOrder({ a: ['s1'] }, map), { a: ['s1'] })
+})
+
+test('hiddenGroupRoot finds the nearest hidden self or ancestor', () => {
+  const groups = [
+    { id: 'a', name: 'A', parentId: null, order: 0 },
+    { id: 'b', name: 'B', parentId: 'a', order: 0 },
+    { id: 'c', name: 'C', parentId: 'b', order: 0 },
+    { id: 'd', name: 'D', parentId: null, order: 1 },
+  ]
+  assert.equal(hiddenGroupRoot(groups, ['a'], 'c'), 'a')
+  assert.equal(hiddenGroupRoot(groups, ['b'], 'c'), 'b')
+  assert.equal(hiddenGroupRoot(groups, ['a', 'b'], 'c'), 'b')
+  assert.equal(hiddenGroupRoot(groups, ['a'], 'd'), null)
 })

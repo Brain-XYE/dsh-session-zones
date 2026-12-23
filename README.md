@@ -49,17 +49,20 @@ session log.
 | --- | --- |
 | **Nestable zones** | Any depth up to 32 levels, created from a zone row's `+`, the header `+`, or the workspace menu. Empty zones are first-class. |
 | **Pins that cascade** | Pin a top-level zone to lead the top level; pin a nested zone to lead its siblings; pinning a session pins the whole chain of zones that contains it. Pinned rows always sort before unpinned ones. |
-| **One global tree** | If several workspaces exist, zones are still one tree and there is exactly one `Loose` bucket holding the unassigned sessions of every workspace. The workspace title opens a menu for new sessions and workspace management. |
+| **One global tree, per-workspace Loose** | If several workspaces exist, zones are still one tree. Unassigned sessions keep one temporary area per workspace, labelled with the workspace name; a user-created folder also named `Loose`/临时区 stays an ordinary folder. The workspace title opens a menu for new sessions and workspace management. |
 | **Drag to order** | Drag a session to the top/bottom half of another session row to insert it there (also across zones), drag a zone to the top/bottom of another zone to reorder (or into the middle to nest it). Dashed targets and a 2px insert line show the drop position. |
 | **Drag to reference or open** | Session rows expose DSH's official `application/x-dsh-session` drag payload: drop a session on a composer to insert a session reference, or on the right sidebar to open it there. The drag image matches the official rounded preview. |
 | **Official rows** | The row mounts the occupants of `sidebar.session.row.leading` / `trailing` and `sidebar.workspaces.session.row.action` from the slot ledger, so official pin/archive buttons, schedule badges and third-party decorations such as `dsh-cost-meter` keep working. |
-| **Official menus** | Right-click and `…` open the real `ctx.contextMenus`; the plugin only contributes *Move to zone…*, *Remove from zone*, *New top-level zone* and *New session in this workspace*. |
+| **Official menus** | Right-click a session or folder (and session `…`) opens the real `ctx.contextMenus`; the workspace manager uses the official workspace menu. Folder targets contribute new nested zone, new session, pin, rename, hide and delete. |
+| **Hidden folders** | Right-click a folder → *Hide folder* hides the whole branch (including its sessions) without moving or archiving anything. *Actions* → *Show hidden folders* reveals hidden branches in place; their context menu then offers *Unhide folder*. |
+| **Archive on delete** | Deleting a folder removes that folder and its nested folders, then archives its conversations through DSH's native archive. Running conversations ask before stopping; only after every archive succeeds is the folder removed. |
 | **Hover card** | After 800 ms: title, working directory, relative time, `sidebar.session.row.hover` occupants (cost breakdowns) and a status line. |
 | **Keyword search** | Space-separated keywords (all must match) cover title, Session ID, conversation content and zone names. Title/ID matches are instant; content matches arrive after ~250 ms and show a snippet. |
 | **Archive filter and backups** | Work with archived sessions without leaving the tree; the *Actions* menu exports/imports the zone structure with a preview and an automatic `state.prev.json` rollback copy. |
 | **Built-in help** | The *Actions* menu also contains a short usage guide, so the plugin does not need a separate manual. |
 | **One click back** | The footer button disposes the registration and the official browser returns, unchanged. Disabling the plugin does the same. |
 | **Safe state** | Atomic writes, a `revision` optimistic lock (stale writers get `409` and refresh), corrupt-file quarantine, and a read-only cache when the host route is unavailable. |
+| **Safe upgrades** | Host state is versioned and migrated automatically (v1 → v2). Timestamped backups and `state.prev.json` are kept without user action, a valid backup is restored after corruption, stale clients are rejected, and the panel stays read-only until the matching Host has loaded. |
 
 ## Relationship to `dsh-better-workspace`
 
@@ -105,7 +108,7 @@ Requirements: DeepSeek Harness Desktop `0.2.2-rc.5` or newer (tested on
 
 ### From a release archive (recommended)
 
-1. Download `dsh-session-zones-1.1.1.tgz` from
+1. Download `dsh-session-zones-1.2.0.tgz` from
    [Releases](https://github.com/Brain-XYE/dsh-session-zones/releases).
 2. Extract it into a folder you keep, for example
    `%USERPROFILE%\dsh-plugins\dsh-session-zones`. The archive unpacks to a
@@ -132,8 +135,8 @@ the running client (reload the window afterwards).
 
 If you previously installed `@local/dsh-session-groups`, remove that bundle
 first: two bundles cannot fill `sidebar.workspaces`. Your zones are not lost —
-the plugin reads `storages/dsh-session-groups/state.json` once and writes the new
-location after the first save. See [CHANGELOG.md](CHANGELOG.md).
+the plugin reads `storages/dsh-session-groups/state.json` automatically, migrates
+it and writes the new location. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Usage
 
@@ -144,11 +147,17 @@ location after the first save. See [CHANGELOG.md](CHANGELOG.md).
   *New nested zone* / *New session in this zone*. Starting a session in a zone
   uses the current session's workspace and asks when several workspaces exist.
 - **Assign** — drag a session onto a zone row, or use the row's folder button /
-  right-click → *Move to zone…*. Drop on `Loose` to unassign.
+  right-click → *Move to zone…*. Drop on the temporary area of the session's own
+  workspace to unassign.
 - **Pin** — the pin button on a zone row; pins apply per level and always sort
   before unpinned siblings. Pinning a session pins its whole zone chain.
-- **Rename / delete** — hover a zone row. Deleting a zone moves its sessions (and
-  its nested zones' sessions) to `Loose`; sessions are never deleted.
+- **Rename / delete** — hover a zone row or right-click it. Deleting a folder
+  removes that folder and every nested folder and archives all sessions inside
+  through DSH's archive; sessions are never deleted. With running conversations,
+  the dialog asks whether to stop and archive them first.
+- **Hide / unhide** — right-click a folder → *Hide folder*. *Actions* →
+  *Show hidden folders* shows hidden branches in place; right-click a hidden
+  folder there → *Unhide folder*.
 - **Order** — drag a session to the top/bottom half of another session row to
   insert it there (this also works across zones); drag a zone to the top/bottom
   of a zone row to reorder siblings and move it to that parent, or drop it on
@@ -165,8 +174,9 @@ location after the first save. See [CHANGELOG.md](CHANGELOG.md).
   imports the same JSON the Host stores, with a preview before importing, and
   opens the built-in usage guide.
 
-Startup layout is deterministic: `Loose` is open, every zone and
-the archived section are collapsed. Expansions last for the current window only.
+Startup layout is deterministic: every workspace's temporary area is open, every
+zone and the archived section are collapsed. Expansions last for the current
+window only.
 
 ## What it does not do
 
@@ -183,16 +193,20 @@ Zones live in one file:
 $DSH_HOME/storages/dsh-session-zones/state.json     # default: ~/.dsh/…
 ```
 
-It contains zone names, parent links, order, pin order, the
+It contains zone names, parent links, order, pin order, hidden-folder ids, the
 `sessionId → zoneId` map and the optional `sessionOrder` lists — nothing else.
 No conversation text, no file paths, no credentials.
 
 - Writes are atomic (`tmp` + `rename`) and serialized; a stale writer gets `409`
   and refreshes instead of overwriting.
-- A corrupt file is renamed to `state.corrupt-<timestamp>.json`; the plugin
-  starts empty instead of blocking DSH.
+- A corrupt file is renamed to `state.corrupt-<timestamp>.json`; the Host restores
+  the newest valid timestamped backup (or `state.prev.json`) when one exists, and
+  otherwise starts empty instead of blocking DSH.
 - Before replacing the state file the Host copies the previous one to
-  `state.prev.json` (one rollback copy).
+  `state.prev.json` and a timestamped copy under `backups/` (the newest 12 are
+  kept). These need no manual action.
+- Host state version 1 (1.0–1.1.1) is migrated to version 2 automatically on the
+  first read; its groups, assignments, pins and order are preserved.
 - The window keeps a `localStorage` cache (`dsh.session-zones.cache.v1` and
   `.view.v1`) so the tree survives a Host route hiccup.
 - Uninstalling leaves the state file behind; delete the directory to reset.
@@ -222,10 +236,10 @@ restores the official sidebar.
 | No zones button in the footer | The bundle is not enabled, or the window is running a cached bundle: `Ctrl+Shift+R`, then restart Desktop. |
 | Footer button exists, sidebar unchanged | Another bundle fills `sidebar.workspaces` (for example `dsh-better-workspace`). Disable it and reload. |
 | Sidebar is empty after install | The Host half has not loaded yet; restart Desktop. |
-| "Not synced" dot | The Host route is unreachable (usually a version mismatch). The panel keeps working from cache; check `Ctrl+Shift+I` for `session-zones`. |
+| "Not synced" dot | The Host route is unreachable or the Host half is older than the client. Restart Desktop to load the matching Host, then refresh the window; the panel is read-only until then. |
 | Zone pins disappear after a change | Fixed in 1.0.0; upgrade from any 0.1.x build. |
-| Duplicate zones / a `Loose` under every workspace | Fixed in 1.1.0 — there is now one global tree and one `Loose`; upgrade. |
-| Sessions missing from the tree | Subagent sessions are hidden by design; archived sessions need *Show archived*; sessions of unregistered workspaces appear under *Loose*. |
+| Every workspace has its own temporary area | Expected — since 1.2.0 unassigned sessions stay grouped by workspace. A user-created folder with the same name is still a normal folder. |
+| Sessions missing from the tree | Subagent sessions are hidden by design; archived sessions need *Show archived*; hidden folders need *Show hidden folders*; sessions of unregistered workspaces appear under the fallback temporary area. |
 | Want a clean slate | Delete `$DSH_HOME/storages/dsh-session-zones/` while DSH is closed. |
 
 ## Development
@@ -240,8 +254,8 @@ npm run verify    # build + syntax check + unit tests + smoke tests
 | --- | --- |
 | `npm run build` | Concatenates `src/*` into `lib/client.js` |
 | `npm run check` | `node --check` on both output files |
-| `npm test` | Pure model (22 cases) and Host route (5 cases) suites |
-| `npm run smoke` | Module-loader registration + a real one-pass render against a hook shim, including the official session drag payload and blank-row drag gating |
+| `npm test` | Pure model (27 cases) and Host route (8 cases) suites |
+| `npm run smoke` | Module-loader registration + a real render against a hook shim, including session drag, per-workspace Loose areas, the folder context menu and hidden-folder defaults |
 
 The client is a hand-written classic script registered through
 `window.__ModuleLoader__`; it requires only `react`. CI rebuilds the bundle and

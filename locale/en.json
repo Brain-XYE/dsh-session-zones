@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Session Zones",
-    "description": "Turns the sidebar into a zones → sessions tree (workspaces move into the header menu), with keyword search, drag ordering and drag-to-composer session references. Switch back to Native or disable the plugin to restore the official browser; sessions and workspaces are never modified.",
+    "description": "Turns the sidebar into a zones → sessions tree (workspaces move into the header menu), keeping one temporary area per workspace, with keyword search, drag ordering, hidden folders, drag-to-composer references, and deletion that archives a folder's conversations. Switch back to Native or disable the plugin to restore the official browser; apart from archiving those conversations on folder deletion, sessions and workspaces are never modified.",
     "detail": "docs/DETAIL.md"
   }
 }
