@@ -206,7 +206,12 @@ const sandbox = {
     addEventListener: () => {},
     removeEventListener: () => {},
   },
-  fetch: async () => ({ ok: false, status: 500 }),
+  fetch: async (url) => {
+    if (String(url).includes('/attention')) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, native: false, actions: [] }) }
+    }
+    return { ok: false, status: 500 }
+  },
 }
 sandbox.window = sandbox
 sandbox.window.innerWidth = 1440
@@ -370,6 +375,8 @@ assert.ok(hiddenText.includes('隐藏会话'), 'Show hidden folders reveals its 
 
 // --- attention overlay ------------------------------------------------------
 assert.ok(registeredOverlay !== null, 'the attention overlay is registered on shell.overlay')
+// Let the Startup capability probe settle on the non-native fallback.
+await new Promise(resolve => setTimeout(resolve, 0))
 const overlayProps = { t: key => key === 'attention.tool' ? 'Tool: {name}' : key }
 assert.ok(registeredOverlay(overlayProps) === null, 'no notices are shown with no attention entries')
 
@@ -423,7 +430,7 @@ let heldId = 900001
 const originalSetTimeout = sandbox.setTimeout
 const originalClearTimeout = sandbox.clearTimeout
 sandbox.setTimeout = (callback, ms) => {
-  if (ms === 12000) {
+  if (ms === 10000) {
     const id = heldId++
     heldTimers.set(id, callback)
     return id

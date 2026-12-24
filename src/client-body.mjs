@@ -401,7 +401,10 @@ function apply(ctx) {
   const t = (() => {
     try { return ctx.locale.bind(NS) } catch { return key => (zh[key] ?? key) }
   })()
-  const attention = createAttentionController(ctx, { text: t })
+  const attention = createAttentionController(ctx, {
+    text: t,
+    native: createAttentionDesktopBridge(),
+  })
   ctx.effect(() => attention.start(), 'session-zones: attention controller')
   const mode = createModeStore()
   const bridge = {

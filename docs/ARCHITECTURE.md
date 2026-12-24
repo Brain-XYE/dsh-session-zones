@@ -31,15 +31,19 @@ concatenation script.
 ```
 src/pure.mjs         pure model: validateState, buildForest, groupCounts, …
 src/seats.mjs        slot-ledger bridge for official row seats
-src/attention.mjs    Client-only completion/approval attention: status reducer,
-                     sound synth, system notifications, overlay components
+src/attention.mjs    Client completion/approval attention: status reducer, sound
+                     synth, native bridge client, fallback overlay components
 src/client-body.mjs  plugin entry (apply), dictionaries, CSS, dialogs, icons,
                      catalog building, storage helpers
 src/browser.mjs      SessionGroupsBrowser: the sidebar tree, rows, menus,
                      hover card, dialogs and toasts
-lib/index.js         Host half: route + state file
+lib/index.js         Host half: state route + native attention route
+lib/attention-native.js  Host native bridge: temp payload/results, per-window
+                     PowerShell launcher, PID lifetime, action queue
+assets/attention-launcher.ps1  Start-Process launcher that reports the window PID
+assets/attention-window.ps1    standalone topmost black WPF notice, 10 s timer
 lib/client.js        build output (generated; never edit)
-scripts/build-client.mjs   concatenates pure → seats → body → browser
+scripts/build-client.mjs   concatenates pure → seats → attention → body → browser
 ```
 
 `src/pure.mjs` is imported by **both** halves, which is why it must stay free of
@@ -154,9 +158,11 @@ workspace of a newly created session).
 
 ## Completion and approval attention
 
-`src/attention.mjs` is a Client-only layer. It subscribes directly to the
-official `ctx.uiSession.sessionStatus` observable and derives presentation
-state; it does not write reading records, approval policy or Host state.
+`src/attention.mjs` subscribes directly to the official
+`ctx.uiSession.sessionStatus` observable and derives presentation state. The
+Client never writes reading records, approval policy or Host state. On Windows
+Desktop it mirrors the visible entries to a native companion through a narrow
+same-origin route, as described below.
 
 - **Completion:** the official `running` transition ending together with
   `completionUnread` identifies a new completed turn. The two values can arrive
@@ -179,13 +185,49 @@ state; it does not write reading records, approval policy or Host state.
   therefore removed from view; its request object is remembered so that its
   return is quiet and a prior dismissal stays dismissed until the request is
   really settled.
+- **Lifetime and visibility:** every entry — completion or approval — has a
+  10,000 ms timer. Expiry calls the same `dismiss` path as *Later*: it only hides
+  the local reminder (and records an approval id as ignored until that request
+  settles); it never rejects or answers. On Windows Desktop, a successful
+  capability probe makes the native topmost window the visible reminder and
+  suppresses both the root overlay and browser Notifications. If the native
+  bridge is unavailable, the previous in-app stack plus background Web
+  Notification remain as the fallback. The Client polls native results only
+  while entries exist; there is no busy polling after all windows are gone.
 - **Concurrency:** entries are identified independently and retained; a new
-  event never overwrites an earlier card. Simultaneous events coalesce one Web
-  Audio cue, system notifications carry per-entry tags, and each approval keeps
-  its own request object. Successful answering ignores the answered id until
-  the official pending snapshot drops it, so an intermediate snapshot cannot
-  recreate the card. A burst of simultaneous completions coalesces one cue but
-  keeps separate entries and pending reveal ids.
+  event never overwrites an earlier window. Simultaneous events coalesce one Web
+  Audio cue and each approval keeps its own request object. Successful
+  answering ignores the answered id until the official pending snapshot drops
+  it, so an intermediate snapshot cannot recreate the card. A burst of
+  simultaneous completions keeps separate entries, native windows and pending
+  reveal ids.
+- **Native window:** `lib/attention-native.js` registers
+  `/api/dsh-session-zones/attention` through `connection.fetch`. `show` writes a
+  UTF-8 payload under the process temp directory and starts a short-lived
+  PowerShell launcher; the launcher calls `Start-Process` for the real
+  PowerShell/WPF script and writes that process's PID to a local file. The
+  window script is ASCII-only (`assets/attention-window.ps1`) and receives all
+  localized text through the JSON payload. It draws a black rounded window
+  440 DIPs wide (366 tall for approval, 132 for completion) at the bottom-right
+  of the primary WorkArea, with `Topmost=true`, `ShowActivated=false` and
+  `ShowInTaskbar=false`. Host assigns a `bottomOffset` above existing active
+  windows so simultaneous notices stack upward rather than overlap.
+- **Native lifecycle:** each WPF window owns its 10-second `DispatcherTimer`.
+  Clicking *Allow once*, *Reject*, *Details*, *View* or the close control writes
+  one JSON result file and closes. Every Host route call first collects those
+  files; a window whose PID disappeared without a result becomes a `lost`
+  action. `dismiss` and the *Actions* switch off terminate the recorded PID;
+  `dispose` deliberately does not kill windows, because the window process
+  must outlive DSH if it closes normally. The launcher must not use
+  `DETACHED_PROCESS`: in this Windows/PowerShell combination that makes
+  `ShowDialog()` return immediately and loses the window. `Start-Process` gives
+  the visible process its own lifetime, verified to remain visible after both
+  the Node parent and DSH exit.
+- **Action routing:** the Client maps `allowed-once`/`rejected` to
+  `answerApproval` on the same old entry. `details` and `view` dismiss the
+  reminder and call `uiWorkspace.openSession(id)`. `dismiss`, `timeout` and
+  `lost` only dismiss. The window id, official request key and request object
+  must all still match, so a stale native window cannot decide a replacement.
 - **Reveal:** `pendingReveal` accumulates session ids until the grouped browser
   is ready to resolve them; an unassigned Session whose workspace list has not
   arrived yet stays queued instead of being consumed as the fallback bucket.
@@ -193,12 +235,14 @@ state; it does not write reading records, approval policy or Host state.
   zones, or its workspace's temporary-area key. The browser sets only those
   `collapsed` keys to `false`. Hidden branches return no keys; archived sessions
   are filtered out. The reveal never changes selection or focus.
-- **Fallback:** new approvals already waiting when the feature is enabled or the
-  page loads appear quietly without a sound; completion history and already
-  unread sessions are never replayed. If a required official service is
-  absent, the Client degrades to the existing sidebar. System toasts are
-  click-through only to open the session; the approval action lives in the
-  DSH root-level overlay.
+- **Fallback and privacy:** new approvals already waiting when the feature is
+  enabled or the page loads appear quietly without a sound; completion history
+  and already unread sessions are never replayed. If the native bridge is
+  absent, old Client or non-Windows, the in-app/Web Notification path remains;
+  only there do browser notifications carry a generic title and session name.
+  Native windows display the local request details, use only temp files for
+  payload/results and never open a port or call the network. They are Windows
+  only and anchor to the primary screen's WorkArea.
 
 ## Render tree
 
@@ -355,14 +399,18 @@ from `src/`.
 
 | Command | Covers |
 | --- | --- |
-| `npm run check` | Both output files parse |
-| `npm test` | `pure.test.mjs` (28 cases: validation, cycles, ordering, pruning, search tokens, order helpers, state v1→v2 migration, hidden-folder helpers, loose-order split, reveal paths), `host.test.mjs` (8 cases) and `attention.test.mjs` (21 cases: completion edges, delayed unread across unrelated publications, simultaneous completions and approvals, request identity, stale cards, higher-priority suppression, error retry, dismissal, auto expiry and continuing counts, switch and permission fallback) |
+| `npm run check` | Host entries, native bridge and the generated Client bundle parse |
+| `npm test` | `pure.test.mjs` (28 cases: validation, cycles, ordering, pruning, search tokens, order helpers, state v1→v2 migration, hidden-folder helpers, loose-order split, reveal paths), `host.test.mjs` (8 cases), `attention.test.mjs` (30 cases: completion edges, delayed unread across unrelated publications, simultaneous completions and approvals, request identity, stale cards, higher-priority suppression, error retry, dismissal, ten-second expiry for both kinds, continuing counts, native probe/action/timeout routing, switch and permission fallback) and `attention-native.test.mjs` (8 cases: launcher args, payload bounds, stacking offsets, result queue and polling, lost/timeout results, PID dismissal, duplicate-id replacement, unsupported platform) |
 | `npm run smoke` | Module-loader registration set and attention overlay registration, plus a real render of the sidebar and overlay against a hook shim and fake Host snapshots; checks session drag, per-workspace Loose areas, folder context menu target, hidden-folder defaults, approval card and one-shot answer, completion card and expiry |
 
 `render-smoke.mjs` also renders a second time with the current `localStorage`
 keys, so both the migrated and the fresh-install paths are exercised. It cannot
-see CSS layout, real system notifications, audio playback or hit targets; those
-need a manual check in the app.
+see actual desktop composition, OS focus behavior or audio playback. Those were
+checked separately on Windows with a real PowerShell/WPF window: visual placement
+in the lower-right black card, visibility after the Node parent exited, a real
+*Allow once* invocation returning `allowed-once`, and the window closing at its
+timeout. The installed DSH Host still has to be restarted once to load the new
+bridge route.
 
 ## Upgrading DSH
 

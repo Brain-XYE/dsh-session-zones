@@ -10,18 +10,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Completion and authorization alerts.** A new *Actions* toggle, off by
   default, turns official unread completions and pending approval requests into
-  synthesized chimes, background system notifications and root-level DSH
-  notices. An approval card offers *Allow once* and *Reject* through the exact
-  official `PendingApproval` object; its *Later* control never rejects. Completed
-  conversations that are still unread auto-expand their ancestor folder path
-  once without selecting a session, switching out of the native sidebar or
-  revealing hidden folders.
+  synthesized chimes and independent Windows desktop notices. Each notice is a
+  black, always-on-top PowerShell/WPF window anchored to the bottom-right of
+  the primary work area, in its own process: minimizing or quitting DSH does
+  not remove it. Every notice disappears after ten seconds without a response;
+  timeout, *Later* and dismissal never answer or reject the request. An approval
+  offers *Allow once*, *Reject* and *Details* through the exact official
+  `PendingApproval` object. Completed conversations that are still unread
+  auto-expand their ancestor folder path once without selecting a session,
+  switching out of the native sidebar or revealing hidden folders. A single
+  restart of DSH Desktop is required to load the new Host bridge route; without
+  the bridge the previous in-app and browser-notification fallback remains.
 - **Deterministic concurrent handling.** Simultaneous sessions keep separate
-  notice entries, request objects and system-notification tags; completed turns
-  for the same session increment one card. Stale, withdrawn, already answered
-  or replaced approvals can no longer act, failed decisions never retry
-  automatically, and a burst of events coalesces one Web Audio cue. The switch
-  and pending reveal batch are Client-side only and never alter Host state,
+  entries, native windows stacked upward, request objects and notification
+  identities; completed turns for the same session update one card's count.
+  Stale, withdrawn, already answered or replaced approvals can no longer act,
+  failed decisions never retry automatically, and a burst of events coalesces
+  one Web Audio cue. The switch and pending reveal batch never alter Host state,
   unread records or permission policy.
 
 ### Notes

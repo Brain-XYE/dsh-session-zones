@@ -47,8 +47,8 @@
   },
   "scripts": {
     "build": "node scripts/build-client.mjs",
-    "check": "node --check lib/index.js && node --check lib/client.js",
-    "test": "node test/pure.test.mjs && node test/host.test.mjs && node test/attention.test.mjs",
+    "check": "node --check lib/index.js && node --check lib/attention-native.js && node --check lib/client.js",
+    "test": "node test/pure.test.mjs && node test/host.test.mjs && node test/attention.test.mjs && node test/attention-native.test.mjs",
     "smoke": "node scripts/smoke-load.mjs && node scripts/render-smoke.mjs",
     "verify": "npm run build && npm run check && npm run test && npm run smoke"
   },

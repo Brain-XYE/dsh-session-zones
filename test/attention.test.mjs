@@ -74,6 +74,35 @@ function fakeRequest(key, options = {}) {
   return request
 }
 
+function fakeNative(available = true) {
+  let supported = available
+  const actions = []
+  const calls = { shows: [], dismisses: [], clears: 0, polls: 0 }
+  return {
+    bridge: {
+      async poll() {
+        calls.polls += 1
+        return { ok: true, native: supported, actions: actions.splice(0) }
+      },
+      async show(notice) {
+        calls.shows.push(notice)
+        return { ok: supported, native: supported }
+      },
+      async dismiss(id) {
+        calls.dismisses.push(id)
+        return { ok: true, native: supported }
+      },
+      async clear() {
+        calls.clears += 1
+        return { ok: true, native: supported }
+      },
+    },
+    calls,
+    queue(item) { actions.push(item) },
+    setAvailable(value) { supported = value },
+  }
+}
+
 function harness(initial = {}, options = {}) {
   const clock = fakeClock()
   const service = fakeService(initial)
@@ -93,6 +122,9 @@ function harness(initial = {}, options = {}) {
     closeAll() { closed.push('*') },
   }
   const opened = []
+  const native = options.native ?? null
+  const intervals = new Map()
+  let nextInterval = 1
   const titles = options.titles ?? {}
   const ctx = {
     sessions: {
@@ -109,17 +141,31 @@ function harness(initial = {}, options = {}) {
     enabled: options.enabled !== false,
     sound,
     notifier,
+    native: native ? native.bridge : undefined,
     text: key => key,
     now: clock.now,
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
+    setInterval(callback) {
+      const id = nextInterval++
+      intervals.set(id, callback)
+      return id
+    },
+    clearInterval(id) { intervals.delete(id) },
     isForeground: options.isForeground ?? (() => true),
-    completionMs: options.completionMs ?? 12000,
+    completionMs: options.completionMs ?? 10000,
     unreadWindowMs: options.unreadWindowMs ?? 8000,
   })
   controller.start()
   const entries = () => controller.getSnapshot().entries
-  return { controller, service, clock, plays, notifications, closed, opened, entries }
+  async function settle() {
+    for (let index = 0; index < 8; index += 1) await new Promise(resolve => setImmediate(resolve))
+  }
+  async function tick() {
+    for (const callback of [...intervals.values()]) callback()
+    await settle()
+  }
+  return { controller, service, clock, plays, notifications, closed, opened, entries, native, settle, tick }
 }
 
 const idle = { running: false, completionUnread: false }
@@ -466,4 +512,171 @@ test('disabling silences everything without touching approvals; re-enabling only
 test('the notification permission probe reports an unavailable environment without throwing', async () => {
   const h = harness({})
   assert.equal(await h.controller.requestNotifications(), 'unsupported')
+})
+
+test('an approval also expires after exactly ten seconds without answering or rejecting', () => {
+  const request = fakeRequest('a')
+  const h = harness({ s1: { ...idle, pendingInteraction: request } })
+  assert.equal(h.entries().length, 1)
+  h.clock.advance(9999)
+  assert.equal(h.entries().length, 1)
+  h.clock.advance(1)
+  assert.equal(h.entries().length, 0)
+  assert.deepEqual(request.calls, [])
+  assert.equal(request.answerable, true)
+  h.service.update({ s1: { ...idle, pendingInteraction: request } })
+  assert.equal(h.entries().length, 0, 'an expired reminder does not pop up again for the same pending request')
+})
+
+test('default completion lifetime is ten seconds while the sidebar unread state survives', () => {
+  const h = harness({ s1: running })
+  h.service.update({ s1: finished })
+  assert.equal(h.entries().length, 1)
+  h.clock.advance(9999)
+  assert.equal(h.entries().length, 1)
+  h.clock.advance(1)
+  assert.equal(h.entries().length, 0)
+  assert.equal(h.controller.getSnapshot().revealSeq, 1)
+  assert.equal(h.controller.getSnapshot().pendingReveal.length, 1)
+})
+
+test('native probe switches to the desktop path, shows the exact payload and suppresses browser notifications', async () => {
+  const native = fakeNative(true)
+  const h = harness({ s1: running }, { native, titles: { s1: 'Weather' }, isForeground: () => false })
+  await h.settle()
+  assert.equal(h.controller.getSnapshot().nativeSupported, true)
+  assert.ok(native.calls.polls >= 1)
+  assert.equal(native.calls.shows.length, 0, 'a running baseline does not show a notice')
+
+  h.service.update({ s1: finished })
+  await h.settle()
+  const completion = native.calls.shows.find(notice => notice.kind === 'completion')
+  assert.ok(completion, 'the completion is sent to the native bridge')
+  assert.equal(completion.title, 'attention.done')
+  assert.equal(completion.sessionTitle, 'Weather')
+  assert.equal(completion.labels.view, 'attention.view')
+  assert.equal(h.notifications.length, 0, 'there is no duplicate browser toast on Desktop')
+  assert.deepEqual(h.plays, ['completion'], 'the local chime still plays')
+
+  const request = fakeRequest('a', {
+    toolName: 'pwsh',
+    reason: 'audit reason',
+    displayReason: { zh: '允许本次操作：测试', en: 'Allow this operation' },
+  })
+  h.service.update({ s1: { ...idle, pendingInteraction: request } })
+  await h.settle()
+  const approval = native.calls.shows.find(notice => notice.kind === 'approval')
+  assert.ok(approval, 'the approval is sent to the native bridge')
+  assert.equal(approval.sessionTitle, 'Weather')
+  assert.equal(approval.title, 'attention.approval')
+  assert.equal(approval.reason, '允许本次操作：测试')
+  assert.equal(approval.toolLabel, 'attention.tool')
+  assert.equal(approval.labels.allow, 'attention.allowOnce')
+  assert.equal(approval.labels.reject, 'attention.reject')
+  assert.equal(approval.labels.details, 'attention.details')
+  h.controller.dispose()
+})
+
+test('pending approvals already present at startup are pushed to the native bridge when the probe succeeds', async () => {
+  const waiting = fakeRequest('waiting')
+  const native = fakeNative(true)
+  const h = harness({ s1: { ...idle, pendingInteraction: waiting } }, { native, titles: { s1: 'CSAPP lab' } })
+  await h.settle()
+  assert.equal(h.controller.getSnapshot().nativeSupported, true)
+  assert.equal(native.calls.shows.length, 1)
+  assert.equal(native.calls.shows[0].sessionTitle, 'CSAPP lab')
+  assert.equal(native.calls.shows[0].id, h.entries()[0].id)
+  assert.deepEqual(h.plays, [], 'an existing approval appears without a sound')
+  h.controller.dispose()
+})
+
+test('native actions answer only their own approval and timeout never rejects', async () => {
+  const native = fakeNative(true)
+  const h = harness({ s1: idle, s2: idle }, { native })
+  await h.settle()
+  const first = fakeRequest('a')
+  h.service.update({ s1: { ...idle, pendingInteraction: first } })
+  await h.settle()
+  const firstId = h.entries().find(entry => entry.sessionId === 's1').id
+  assert.ok(native.calls.shows.some(notice => notice.id === firstId))
+
+  native.queue({ id: firstId, action: 'allowed-once' })
+  await h.tick()
+  assert.deepEqual(first.calls, ['allowed-once'])
+  assert.equal(h.entries().length, 0)
+  assert.ok(native.calls.dismisses.includes(firstId))
+  h.service.update({ s1: idle, s2: idle })
+
+  const second = fakeRequest('b')
+  h.service.update({ s2: { ...idle, pendingInteraction: second } })
+  await h.settle()
+  const secondId = h.entries().find(entry => entry.sessionId === 's2').id
+  native.queue({ id: secondId, action: 'timeout' })
+  await h.tick()
+  assert.deepEqual(second.calls, [], 'timeout is not a rejection')
+  assert.equal(second.answerable, true)
+  assert.equal(h.entries().length, 0)
+  h.service.update({ s2: { ...idle, pendingInteraction: second } })
+  assert.equal(h.entries().length, 0, 'the timed-out reminder stays hidden for that request')
+  h.controller.dispose()
+})
+
+test('a completion timer also dismisses its native bridge window', async () => {
+  const native = fakeNative(true)
+  const h = harness({ s1: running }, { native })
+  await h.settle()
+  h.service.update({ s1: finished })
+  await h.settle()
+  const id = h.entries()[0].id
+  h.clock.advance(10000)
+  assert.equal(h.entries().length, 0)
+  assert.ok(native.calls.dismisses.includes(id))
+  h.controller.dispose()
+})
+
+test('native view action dismisses its notice and opens the right session', async () => {
+  const native = fakeNative(true)
+  const h = harness({ s1: running }, { native })
+  await h.settle()
+  h.service.update({ s1: finished })
+  await h.settle()
+  const id = h.entries()[0].id
+  native.queue({ id, action: 'view' })
+  await h.tick()
+  assert.deepEqual(h.opened, ['s1'])
+  assert.equal(h.entries().length, 0)
+  assert.ok(native.calls.dismisses.includes(id))
+  h.controller.dispose()
+})
+
+test('a failed native probe keeps the in-app fallback and browser notification path', async () => {
+  const native = fakeNative(false)
+  const h = harness({ s1: running }, { native, isForeground: () => false, titles: { s1: 'Weather' } })
+  await h.settle()
+  assert.equal(h.controller.getSnapshot().nativeSupported, false)
+  h.service.update({ s1: finished })
+  await h.settle()
+  assert.equal(native.calls.shows.length, 0)
+  assert.equal(h.notifications.length, 1)
+  assert.equal(h.entries().length, 1)
+  h.controller.dispose()
+})
+
+test('switching alerts off clears native windows; switching on shows the still-pending approval again', async () => {
+  const native = fakeNative(true)
+  const waiting = fakeRequest('a')
+  const h = harness({ s1: { ...idle, pendingInteraction: waiting } }, { native, titles: { s1: 'CSAPP lab' } })
+  await h.settle()
+  assert.equal(h.entries().length, 1)
+  assert.equal(native.calls.shows.length, 1)
+  h.controller.setEnabled(false)
+  await h.settle()
+  assert.equal(native.calls.clears, 1)
+  assert.equal(h.entries().length, 0)
+  h.controller.setEnabled(true)
+  await h.settle()
+  assert.equal(h.entries().length, 1)
+  assert.equal(native.calls.shows.length, 2)
+  assert.deepEqual(waiting.calls, [])
+  h.controller.dispose()
 })

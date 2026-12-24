@@ -55,7 +55,7 @@ session log.
 | **Official rows** | The row mounts the occupants of `sidebar.session.row.leading` / `trailing` and `sidebar.workspaces.session.row.action` from the slot ledger, so official pin/archive buttons, schedule badges and third-party decorations such as `dsh-cost-meter` keep working. |
 | **Official menus** | Right-click a session or folder (and session `…`) opens the real `ctx.contextMenus`; the workspace manager uses the official workspace menu. Folder targets contribute new nested zone, new session, pin, rename, hide and delete. |
 | **Hidden folders** | Right-click a folder → *Hide folder* hides the whole branch (including its sessions) without moving or archiving anything. *Actions* → *Show hidden folders* reveals hidden branches in place; their context menu then offers *Unhide folder*. |
-| **Completion and authorization alerts** | *Actions* → *Completion and authorization alerts* (a toggle, off by default). While the window is in the background, unread completions and approval requests raise a system notification, a synthesized sound and a root-level DSH notice. Approval cards offer *Allow once* and *Reject* through the official pending request. Simultaneous alerts keep one entry each; stale or replaced approvals cannot be answered accidentally. A new unread completion also opens its folder path in the sidebar. |
+| **Completion and authorization alerts** | *Actions* → *Completion and authorization alerts* (a toggle, off by default). On Windows each notice is a separate black, always-on-top desktop window at the bottom-right, independent of the DSH window: it stays visible after DSH is minimized or closed and disappears after 10 seconds without a response. Completions and approval requests both play a synthesized local chime. Approval windows offer *Allow once* and *Reject* through the official pending request. Simultaneous notices stack upward independently; stale or replaced approvals cannot be answered accidentally. A new unread completion also opens its folder path in the sidebar. |
 | **Archive on delete** | Deleting a folder removes that folder and its nested folders, then archives its conversations through DSH's native archive. Running conversations ask before stopping; only after every archive succeeds is the folder removed. |
 | **Hover card** | After 800 ms: title, working directory, relative time, `sidebar.session.row.hover` occupants (cost breakdowns) and a status line. |
 | **Keyword search** | Space-separated keywords (all must match) cover title, Session ID, conversation content and zone names. Title/ID matches are instant; content matches arrive after ~250 ms and show a snippet. |
@@ -160,14 +160,19 @@ it and writes the new location. See [CHANGELOG.md](CHANGELOG.md).
   *Show hidden folders* shows hidden branches in place; right-click a hidden
   folder there → *Unhide folder*.
 - **Completion and authorization alerts** — turn on *Actions* →
-  *Completion and authorization alerts*. A background completion plays a local
-  chime, shows a root-level DSH notice and a system notification; an approval
-  request gets a persistent authorization card with *Allow once* and *Reject*.
-  Every simultaneous alert keeps its own entry and action target; an answered,
-  withdrawn or replaced request cannot be answered from its old card. Turning
-  the switch off does not change unread markers or pending approvals. A new
-  unread completion expands its folder path once without moving focus or
-  revealing hidden folders.
+  *Completion and authorization alerts*. On Windows, a completion plays a local
+  chime and opens a black topmost window at the bottom-right of the desktop. An
+  approval request gets the same kind of window with *Allow once*, *Reject* and
+  *Details*. PowerShell/WPF renders it in an independent process, so minimizing
+  or quitting DSH does not take it away. Every window starts a fresh 10-second
+  lifetime and disappears automatically without a reply (the approval is not
+  rejected). Simultaneous notices stack upward and keep their own action target;
+  an answered, withdrawn or replaced request cannot be answered from its old
+  window. Turning the switch off closes all current native windows without
+  changing unread markers or pending approvals. A new unread completion expands
+  its folder path once without moving focus or revealing hidden folders.
+  **Restart DSH Desktop once to load the new Host half; environments without the
+  native bridge fall back to the in-app notice.**
 - **Order** — drag a session to the top/bottom half of another session row to
   insert it there (this also works across zones); drag a zone to the top/bottom
   of a zone row to reorder siblings and move it to that parent, or drop it on
@@ -221,8 +226,11 @@ No conversation text, no file paths, no credentials.
   `.view.v1`) so the tree survives a Host route hiccup.
 - The attention toggle lives in `localStorage['dsh.session-zones.attention.v1']`
   and is never written to the Host state file. Reminders only read official
-  unread / pending-approval state; system notification text contains the notice
-  title and session name, not the command or request details.
+  unread / pending-approval state. Native windows contain the session name, the
+  official request reason and any available command summary; they communicate
+  with the Host through local temporary files and never access the network. The
+  browser fallback notification (used only when native windows are unavailable)
+  contains the notice title, session name and tool name only.
 - Uninstalling leaves the state file behind; delete the directory to reset.
 
 ## Compatibility
@@ -269,8 +277,10 @@ npm run verify    # build + syntax check + unit tests + smoke tests
 | --- | --- |
 | `npm run build` | Concatenates `src/*` into `lib/client.js` |
 | `npm run check` | `node --check` on both output files |
-| `npm test` | Pure model (28 cases), Host route (8 cases) and attention controller (21 cases) suites |
+| `npm test` | Pure model (28 cases), Host route (8 cases), attention controller (30 cases) and native bridge (8 cases) suites |
 | `npm run smoke` | Module-loader registration + a real render against a hook shim, including session drag, per-workspace Loose areas, the folder context menu, hidden-folder defaults, the approval card with one-shot answer, and the completion card with expiry |
+
+For this local experiment the real PowerShell/WPF popup was separately checked for its bottom-right black appearance, staying visible after the Node parent exited, its 10-second automatic close, and returning `allowed-once` after a real UI Automation click on *Allow once*.
 
 The client is a hand-written classic script registered through
 `window.__ModuleLoader__`; it requires only `react`. CI rebuilds the bundle and

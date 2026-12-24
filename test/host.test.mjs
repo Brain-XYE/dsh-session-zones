@@ -10,17 +10,19 @@ async function harness() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-session-zones-'))
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = root
-  let route
+  const routes = new Map()
   const ctx = {
     effect: (fn) => { fn(); return () => {} },
     connection: {
       fetch: {
-        register: (candidate) => { route = candidate; return async () => {} },
+        register: (candidate) => { routes.set(candidate.path, candidate); return async () => {} },
       },
     },
   }
   apply(ctx)
-  assert.ok(route, 'host route registered')
+  const route = routes.get('/api/dsh-session-zones/state')
+  assert.ok(route, 'host state route registered')
+  assert.ok(routes.has('/api/dsh-session-zones/attention'), 'host attention bridge route registered')
   const call = (init) => route.fetch(new Request('http://127.0.0.1/api/dsh-session-zones/state', init))
   return {
     root,

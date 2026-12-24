@@ -9,8 +9,9 @@
  */
 
 const ATTENTION_PREF_KEY = 'dsh.session-zones.attention.v1'
-/** How long a completion notice stays in the in-app stack. */
-export const ATTENTION_DONE_MS = 12000
+const ATTENTION_NATIVE_ROUTE = '/api/dsh-session-zones/attention'
+/** Every completion or approval notice disappears after ten seconds without a response. */
+export const ATTENTION_DONE_MS = 10000
 /**
  * The Host publishes the turn-end reading record and the running flag over
  * different channels. Pair the two within a short window; older idle states
@@ -325,6 +326,35 @@ function createAttentionNotifier(deps = {}) {
   return { close, closeAll, notify }
 }
 
+/**
+ * Same-origin bridge to the Host's detached Windows notices. This is only
+ * called from the desktop browser half; a normal browser simply learns that
+ * the native route is unavailable and keeps the in-app fallback.
+ */
+function createAttentionDesktopBridge() {
+  async function post(body) {
+    if (typeof fetch !== 'function') return null
+    try {
+      const response = await fetch(ATTENTION_NATIVE_ROUTE, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!response.ok) return null
+      const value = await response.json()
+      return value !== null && typeof value === 'object' ? value : null
+    } catch {
+      return null
+    }
+  }
+  return {
+    poll: () => post({ op: 'poll' }),
+    show: notice => post({ op: 'show', notice }),
+    dismiss: id => post({ op: 'dismiss', id }),
+    clear: () => post({ op: 'clear' }),
+  }
+}
+
 function attentionNotificationPermission() {
   if (typeof Notification === 'undefined') return 'unsupported'
   return typeof Notification.permission === 'string' ? Notification.permission : 'default'
@@ -369,10 +399,13 @@ export function createAttentionController(ctx, deps = {}) {
   const uiWorkspace = deps.uiWorkspace ?? (ctx && ctx.uiWorkspace)
   const sound = deps.sound ?? createAttentionSound(deps.soundDeps)
   const notifier = deps.notifier ?? createAttentionNotifier()
+  const native = deps.native ?? null
   const text = deps.text ?? (key => key)
   const now = deps.now ?? (() => Date.now())
   const setTimer = deps.setTimeout ?? ((callback, ms) => setTimeout(callback, ms))
   const clearTimer = deps.clearTimeout ?? (id => clearTimeout(id))
+  const setIntervalFn = deps.setInterval ?? ((callback, ms) => setInterval(callback, ms))
+  const clearIntervalFn = deps.clearInterval ?? (id => clearInterval(id))
   const isForeground = deps.isForeground ?? attentionForeground
   const completionMs = deps.completionMs ?? ATTENTION_DONE_MS
   const unreadWindowMs = deps.unreadWindowMs ?? ATTENTION_UNREAD_WINDOW_MS
@@ -386,13 +419,15 @@ export function createAttentionController(ctx, deps = {}) {
   const knownApprovals = new Map()
   const completionCounts = new Map()
   let enabled = deps.enabled === undefined ? attentionReadEnabled() : deps.enabled === true
-  let snapshot = { enabled, entries: [], revealSeq: 0, pendingReveal: [] }
+  let snapshot = { enabled, entries: [], revealSeq: 0, pendingReveal: [], nativeSupported: native !== null ? null : false }
   let previous = new Map()
   let statusMap = new Map()
   let baseline = false
   let started = false
   let disposed = false
   let unsubscribe = null
+  let nativePollTimer = null
+  let nativePollBusy = false
   let nextSeq = 0
 
   function copy(key, params) {
@@ -451,9 +486,9 @@ export function createAttentionController(ctx, deps = {}) {
       if (disposed) return
       const current = snapshot.entries.find(entry => entry.id === id)
       if (current === undefined) return
-      // The OS toast may remain in the system notification centre. Only the
-      // in-app copy expires; the permanent sidebar unread state is unchanged.
-      publish({ entries: snapshot.entries.filter(entry => entry.id !== id) })
+      // The same ten-second expiry covers completion and approval notices. It
+      // only hides this reminder: it never answers or rejects the request.
+      dismiss(id)
     }, completionMs)
     timers.set(id, timer)
   }
@@ -508,6 +543,7 @@ export function createAttentionController(ctx, deps = {}) {
     }
     const present = new Set(kept.map(entry => entry.id))
     const added = []
+    const displayed = []
     for (const [sessionId, request] of active) {
       const id = attentionEntryId(sessionId, request)
       if (present.has(id) || ignoredApprovals.has(id)) continue
@@ -529,16 +565,20 @@ export function createAttentionController(ctx, deps = {}) {
       }
       kept.unshift(entry)
       present.add(id)
+      displayed.push(entry)
       if (knownApprovals.get(id) !== request) {
         knownApprovals.set(id, request)
         added.push(entry)
       }
     }
-    return { entries: kept, added, removed }
+    return { entries: kept, added, displayed, removed }
   }
 
   function maybeNotify(entry) {
     if (!enabled || disposed) return
+    // The native topmost window is the reminder on Desktop. The browser
+    // notification is only a fallback for a non-native environment.
+    if (snapshot.nativeSupported !== false) return
     let foreground = false
     try { foreground = isForeground() === true } catch { foreground = false }
     if (foreground) return
@@ -561,6 +601,114 @@ export function createAttentionController(ctx, deps = {}) {
     }
   }
 
+  function closeNative(id) {
+    if (!native || snapshot.nativeSupported !== true) return
+    try {
+      const pending = native.dismiss(id)
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+    } catch { /* the fallback view is still useful */ }
+  }
+
+  function nativeNotice(entry) {
+    const sessionTitle = getTitle(entry.sessionId)
+    if (entry.kind === 'approval') {
+      return {
+        id: entry.id,
+        kind: 'approval',
+        sessionTitle,
+        badge: '!',
+        title: copy('attention.approval'),
+        toolLabel: entry.toolName ? copy('attention.tool', { name: entry.toolName }) : copy('attention.toolUnknown'),
+        reason: attentionReason(entry, ctx, (key, params) => copy(key, params)),
+        command: entry.command || '',
+        labels: {
+          details: copy('attention.details'),
+          reject: copy('attention.reject'),
+          allow: copy('attention.allowOnce'),
+        },
+      }
+    }
+    return {
+      id: entry.id,
+      kind: 'completion',
+      sessionTitle,
+      badge: entry.failed ? '!' : 'OK',
+      failed: entry.failed === true,
+      title: copy(entry.failed ? 'attention.failed' : 'attention.done'),
+      countLabel: entry.count > 1 ? copy('attention.repeat', { n: entry.count }) : '',
+      labels: { view: copy('attention.view') },
+    }
+  }
+
+  function presentNative(entry) {
+    if (!native || disposed || snapshot.nativeSupported !== true) return
+    let pending
+    try { pending = native.show(nativeNotice(entry)) } catch { pending = null }
+    Promise.resolve(pending).then(result => {
+      if (disposed) return
+      if (result && result.native === true) {
+        if (snapshot.nativeSupported !== true) setNativeSupported(true)
+      } else {
+        setNativeSupported(false)
+      }
+    }).catch(() => { if (!disposed) setNativeSupported(false) })
+  }
+
+  function setNativeSupported(value) {
+    const next = value === true
+    if (snapshot.nativeSupported === next) return
+    publish({ nativeSupported: next })
+    if (next) {
+      scheduleNativePoll()
+      for (const entry of snapshot.entries) presentNative(entry)
+    } else if (nativePollTimer !== null) {
+      try { clearIntervalFn(nativePollTimer) } catch { /* ignore */ }
+      nativePollTimer = null
+    }
+  }
+
+  function scheduleNativePoll() {
+    if (disposed || !native || nativePollTimer !== null || snapshot.nativeSupported !== true) return
+    nativePollTimer = setIntervalFn(() => {
+      if (!disposed && snapshot.entries.length > 0) void pollNative()
+    }, 250)
+  }
+
+  async function pollNative() {
+    if (disposed || !native || nativePollBusy) return
+    nativePollBusy = true
+    let result = null
+    try { result = await native.poll() } catch { result = null }
+    nativePollBusy = false
+    if (disposed) return
+    if (result && result.native === true) {
+      if (snapshot.nativeSupported !== true) setNativeSupported(true)
+      if (Array.isArray(result.actions)) {
+        for (const action of result.actions) handleNativeAction(action)
+      }
+    } else if (snapshot.nativeSupported !== false) {
+      setNativeSupported(false)
+    }
+  }
+
+  function handleNativeAction(item) {
+    if (!item || typeof item.id !== 'string' || typeof item.action !== 'string') return
+    const entry = snapshot.entries.find(candidate => candidate.id === item.id)
+    if (entry === undefined) return
+    if (item.action === 'allowed-once' || item.action === 'rejected') {
+      void answerApproval(item.id, item.action)
+      return
+    }
+    if (item.action === 'view' || item.action === 'details') {
+      dismiss(item.id)
+      openSession(entry.sessionId)
+      return
+    }
+    if (item.action === 'dismiss' || item.action === 'timeout' || item.action === 'lost') {
+      dismiss(item.id)
+    }
+  }
+
   function observe(raw) {
     if (disposed) return
     const next = attentionNormalizeStatuses(raw)
@@ -570,16 +718,22 @@ export function createAttentionController(ctx, deps = {}) {
       statusMap = next
       let entries = snapshot.entries
       let removed = []
+      let displayed = []
       if (enabled) {
         const synced = syncApprovals(entries, next)
         entries = synced.entries
         removed = synced.removed
+        displayed = synced.displayed
         try { sound.attachUnlock?.() } catch { /* ignore */ }
       } else {
         entries = []
       }
       publish({ enabled, entries })
       finishRemovedApprovals(removed)
+      for (const entry of displayed) {
+        scheduleCompletionTimer(entry.id)
+        presentNative(entry)
+      }
       return
     }
 
@@ -588,6 +742,7 @@ export function createAttentionController(ctx, deps = {}) {
     let entries = snapshot.entries
     const addedDone = []
     const addedApprovals = []
+    const displayedApprovals = []
     const removedApprovals = []
     const removedDone = []
     const pendingReveal = snapshot.pendingReveal.slice()
@@ -625,6 +780,7 @@ export function createAttentionController(ctx, deps = {}) {
       const synced = syncApprovals(entries, next)
       entries = synced.entries
       addedApprovals.push(...synced.added)
+      displayedApprovals.push(...synced.displayed)
       removedApprovals.push(...synced.removed)
       entries = entries.filter(entry => {
         if (entry.kind !== 'completion') return true
@@ -652,8 +808,12 @@ export function createAttentionController(ctx, deps = {}) {
     for (const id of [...removedDone, ...removedApprovals]) {
       clearCompletionTimer(id)
       try { notifier.close(id) } catch { /* ignore */ }
+      closeNative(id)
     }
     for (const entry of addedDone) scheduleCompletionTimer(entry.id)
+    for (const entry of displayedApprovals) scheduleCompletionTimer(entry.id)
+    for (const entry of addedDone) presentNative(entry)
+    for (const entry of displayedApprovals) presentNative(entry)
     for (const entry of addedApprovals) maybeNotify(entry)
     for (const entry of addedDone) maybeNotify(entry)
     if (addedDone.length > 0 || addedApprovals.length > 0) {
@@ -677,6 +837,7 @@ export function createAttentionController(ctx, deps = {}) {
       unsubscribe = typeof off === 'function' ? off : null
     }
     if (service && typeof service.getSnapshot === 'function') observe(service.getSnapshot())
+    if (native) void pollNative()
     return () => dispose()
   }
 
@@ -685,6 +846,10 @@ export function createAttentionController(ctx, deps = {}) {
     disposed = true
     try { if (typeof unsubscribe === 'function') unsubscribe() } catch { /* ignore */ }
     unsubscribe = null
+    if (nativePollTimer !== null) {
+      try { clearIntervalFn(nativePollTimer) } catch { /* ignore */ }
+      nativePollTimer = null
+    }
     clearAllTimers()
     markers.clear()
     ignoredApprovals.clear()
@@ -707,21 +872,33 @@ export function createAttentionController(ctx, deps = {}) {
     if (!next) {
       clearAllTimers()
       publish({ enabled: false, entries: [], pendingReveal: [] })
+      if (native) {
+        try {
+          const pending = native.clear()
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+        } catch { /* ignore */ }
+      }
       try { notifier.closeAll() } catch { /* ignore */ }
       try { sound.stop?.() } catch { /* ignore */ }
       return true
     }
     let entries = snapshot.entries
     let removed = []
+    let displayed = []
     if (baseline) {
       // Show a currently waiting approval at once, but do not replay old
       // completions or make a sound for a request that predates enabling.
       const synced = syncApprovals(entries, statusMap)
       entries = synced.entries
       removed = synced.removed
+      displayed = synced.displayed
     }
     publish({ enabled: true, entries })
     finishRemovedApprovals(removed)
+    for (const entry of displayed) {
+      scheduleCompletionTimer(entry.id)
+      presentNative(entry)
+    }
     try { sound.attachUnlock?.() } catch { /* ignore */ }
     try { sound.prime?.() } catch { /* ignore */ }
     return true
@@ -735,6 +912,7 @@ export function createAttentionController(ctx, deps = {}) {
     if (entry.kind === 'approval') ignoredApprovals.set(id, entry.request)
     publish({ entries: snapshot.entries.filter(candidate => candidate.id !== id) })
     try { notifier.close(id) } catch { /* ignore */ }
+    closeNative(id)
   }
 
   function patchEntry(id, patch) {
@@ -749,6 +927,7 @@ export function createAttentionController(ctx, deps = {}) {
     if (!snapshot.entries.some(entry => entry.id === id)) return
     clearCompletionTimer(id)
     publish({ entries: snapshot.entries.filter(entry => entry.id !== id) })
+    closeNative(id)
   }
 
   /**
@@ -1006,6 +1185,9 @@ export function createAttentionOverlay(ctx, attention) {
     const tt = useMemo(() => translator(t), [t])
     const state = useSyncExternalStore(attention.subscribe, attention.getSnapshot)
     if (!state.enabled || state.entries.length === 0) return null
+    // On Desktop the native topmost window is the only visible reminder.
+    // The root overlay is only for environments where that bridge is absent.
+    if (state.nativeSupported !== false) return null
     return h('div', {
       className: 'dsz-attn-stack',
       'data-dsz-attention-stack': '',
