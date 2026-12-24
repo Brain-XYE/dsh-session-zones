@@ -8,9 +8,11 @@ to other sidebar plugins.
 
 The plugin is **UI metadata only**. It never writes session logs, `cwd`,
 `workspace.json`, `AGENTS.md` or project files, and it never sends conversation
-content anywhere. Its only persistent artifact is one JSON file with zone names
-and session-to-zone assignments; the state directory also contains automatic
-rollback copies. No other application data is touched.
+content anywhere. Its only Host-persisted artifact is one JSON file with zone
+names and session-to-zone assignments; the state directory also contains
+automatic rollback copies. Browser-only preferences (expanded branches and the
+attention switch) live in localStorage and never enter the model or the state
+file. No other application data is touched.
 
 Two halves:
 
@@ -29,6 +31,8 @@ concatenation script.
 ```
 src/pure.mjs         pure model: validateState, buildForest, groupCounts, …
 src/seats.mjs        slot-ledger bridge for official row seats
+src/attention.mjs    Client-only completion/approval attention: status reducer,
+                     sound synth, system notifications, overlay components
 src/client-body.mjs  plugin entry (apply), dictionaries, CSS, dialogs, icons,
                      catalog building, storage helpers
 src/browser.mjs      SessionGroupsBrowser: the sidebar tree, rows, menus,
@@ -135,6 +139,9 @@ automatically. The client does the same for `localStorage`
    `dsh-session-zone` targets). The folder target is what makes right-click work
    on a zone row.
 4. Registers the footer entry in `sidebar.footer.action`.
+5. Creates the attention controller and keeps its `shell.overlay` occupant
+   mounted in both grouped and native sidebar modes. It is switched from
+   *Actions* and defaults to off; its only persisted value is localStorage.
 
 The browser component subscribes to `ctx.workspaces.list` and
 `ctx.sessions.list` through `useSyncExternalStore`, builds a flat catalog of
@@ -144,6 +151,54 @@ unassigned rows are grouped into one temporary area per workspace keyed by
 folder that happens to be called `临时区` remains a normal zone. Workspaces are
 managed through the menu behind the sidebar title (and used to choose the
 workspace of a newly created session).
+
+## Completion and approval attention
+
+`src/attention.mjs` is a Client-only layer. It subscribes directly to the
+official `ctx.uiSession.sessionStatus` observable and derives presentation
+state; it does not write reading records, approval policy or Host state.
+
+- **Completion:** the official `running` transition ending together with
+  `completionUnread` identifies a new completed turn. The two values can arrive
+  in separate publications, so running→idle arms a short marker that the later
+  unread edge consumes. The marker survives unrelated status publications and
+  is dropped only by a new running turn, a real unread→read change or its short
+  expiry. An unread edge without a marker (such as a manual *Mark unread*)
+  stays silent; if a manual mark falls inside the short pairing window right
+  after an unread-suppressed turn, the status table cannot tell the two apart.
+  A second completed turn while already unread increments one
+  completion card's count and emits another alert; the count survives expiry
+  of the card until the Session is actually read.
+- **Approval:** each card holds the exact `pendingInteraction` object, keyed by
+  session id plus the official request key. `PendingApproval.answer('allowed-once' | 'rejected')`
+  is the only decision path, guarded by object identity and `answerable`. A
+  replaced, withdrawn or answered request cannot be reached from an old card.
+  Dismissing only hides the local card; it never rejects or answers.
+  The official status table exposes only the highest-priority pending
+  interaction per Session. An approval temporarily hidden by a question is
+  therefore removed from view; its request object is remembered so that its
+  return is quiet and a prior dismissal stays dismissed until the request is
+  really settled.
+- **Concurrency:** entries are identified independently and retained; a new
+  event never overwrites an earlier card. Simultaneous events coalesce one Web
+  Audio cue, system notifications carry per-entry tags, and each approval keeps
+  its own request object. Successful answering ignores the answered id until
+  the official pending snapshot drops it, so an intermediate snapshot cannot
+  recreate the card. A burst of simultaneous completions coalesces one cue but
+  keeps separate entries and pending reveal ids.
+- **Reveal:** `pendingReveal` accumulates session ids until the grouped browser
+  is ready to resolve them; an unassigned Session whose workspace list has not
+  arrived yet stays queued instead of being consumed as the fallback bucket.
+  `revealKeysForSession()` maps each session to its ancestor
+  zones, or its workspace's temporary-area key. The browser sets only those
+  `collapsed` keys to `false`. Hidden branches return no keys; archived sessions
+  are filtered out. The reveal never changes selection or focus.
+- **Fallback:** new approvals already waiting when the feature is enabled or the
+  page loads appear quietly without a sound; completion history and already
+  unread sessions are never replayed. If a required official service is
+  absent, the Client degrades to the existing sidebar. System toasts are
+  click-through only to open the session; the approval action lives in the
+  DSH root-level overlay.
 
 ## Render tree
 
@@ -283,26 +338,31 @@ every zone          → collapsed
 User expansions are kept in memory and persisted to `localStorage`, but the next
 mount applies the deterministic layout again. This is intentional: the sidebar
 should look the same every morning, with the workspace temporary areas open.
+When attention is enabled, each new unread completion consumes one pending
+reveal batch and opens only its own ancestor path; a completed late alert does
+not survive the next mount because the controller only reveals new events.
 
 ## Build pipeline
 
 `scripts/build-client.mjs` reads `pure.mjs` (stripping `export`), `seats.mjs`,
-`client-body.mjs` and `browser.mjs` in that order, wraps them in the module
-loader factory, and writes `lib/client.js`. There is no minification and no
-transpilation: the output is meant to be readable and reviewable. CI rebuilds
-and fails if the committed bundle differs from `src/`.
+`attention.mjs` (stripping `export`), `client-body.mjs` and `browser.mjs` in
+that order, wraps them in the module loader factory, and writes `lib/client.js`.
+There is no minification and no transpilation: the output is meant to be
+readable and reviewable. CI rebuilds and fails if the committed bundle differs
+from `src/`.
 
 ## Tests
 
 | Command | Covers |
 | --- | --- |
 | `npm run check` | Both output files parse |
-| `npm test` | `pure.test.mjs` (27 cases: validation, cycles, ordering, pruning, search tokens, order helpers, state v1→v2 migration, hidden-folder helpers, loose-order split) and `host.test.mjs` (8 cases: round-trip, 409, corrupt file, legacy migration, timestamped backups, stale-client rejection, automatic backup restore) |
-| `npm run smoke` | Module-loader registration set, plus a real render of the sidebar component against a hook shim and fake Host snapshots; checks session drag, per-workspace Loose areas, folder context menu target and hidden-folder defaults |
+| `npm test` | `pure.test.mjs` (28 cases: validation, cycles, ordering, pruning, search tokens, order helpers, state v1→v2 migration, hidden-folder helpers, loose-order split, reveal paths), `host.test.mjs` (8 cases) and `attention.test.mjs` (21 cases: completion edges, delayed unread across unrelated publications, simultaneous completions and approvals, request identity, stale cards, higher-priority suppression, error retry, dismissal, auto expiry and continuing counts, switch and permission fallback) |
+| `npm run smoke` | Module-loader registration set and attention overlay registration, plus a real render of the sidebar and overlay against a hook shim and fake Host snapshots; checks session drag, per-workspace Loose areas, folder context menu target, hidden-folder defaults, approval card and one-shot answer, completion card and expiry |
 
 `render-smoke.mjs` also renders a second time with the current `localStorage`
 keys, so both the migrated and the fresh-install paths are exercised. It cannot
-see CSS layout or hit targets; those need a manual check in the app.
+see CSS layout, real system notifications, audio playback or hit targets; those
+need a manual check in the app.
 
 ## Upgrading DSH
 
@@ -322,3 +382,11 @@ were re-read from that installation before shipping 1.1.0. The
 re-read from the same installation before shipping 1.1.1. The context-menu
 target contract and `ctx.workspaces.archiveSession` were re-read before
 shipping 1.2.0.
+
+The local (not yet uploaded) attention layer was implemented against DSH Desktop
+`0.3.0-rc.5`: `@deepseek-ai/dsh-client-ui-session-status` supplied
+`completionUnread` / `completionFailed` / `pendingInteraction`, the approval
+package supplied `PendingApproval.answer()`, the layout package declared the
+root `shell.overlay` slot, and the desktop main process allowed non-media
+permission requests. These are version-specific contracts and should be
+re-read before the next public release.

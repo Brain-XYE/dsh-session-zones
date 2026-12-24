@@ -154,6 +154,20 @@ const sessionsSnapshot = {
 
 const leadingSeat = (props) => React.createElement('span', { className: 'fake-leading' }, 'LEADING')
 const openedMenus = []
+let registeredOverlay = null
+let statuses = new Map()
+const statusListeners = new Set()
+const statusService = {
+  getSnapshot: () => statuses,
+  subscribe: (listener) => {
+    statusListeners.add(listener)
+    return () => { statusListeners.delete(listener) }
+  },
+}
+function setStatuses(values) {
+  statuses = new Map(Object.entries(values))
+  for (const listener of [...statusListeners]) listener()
+}
 
 const sandbox = {
   console,
@@ -171,6 +185,7 @@ const sandbox = {
       const cacheKey = legacyStorage ? 'dsh.session-groups.cache.v1' : 'dsh.session-zones.cache.v1'
       const viewKey = legacyStorage ? 'dsh.session-groups.view.v1' : 'dsh.session-zones.view.v1'
       if (key === cacheKey) return JSON.stringify(cachedState)
+      if (key === 'dsh.session-zones.attention.v1') return JSON.stringify({ enabled: true })
       // Start with both groups expanded so the whole tree is rendered here.
       if (key === viewKey) {
         return JSON.stringify({
@@ -211,6 +226,7 @@ sandbox.window.__ModuleLoader__ = {
         inject: (_name, factory) => { factory(); return () => {} },
         register: (options, component) => {
           if (options.name === 'sidebar.workspaces') registered = component
+          if (options.name === 'shell.overlay' && options.id === 'session-zones.attention') registeredOverlay = component
           return () => {}
         },
         // Only the leading seat is occupied; the other seats stay empty.
@@ -236,6 +252,7 @@ sandbox.window.__ModuleLoader__ = {
         pickDirectory: async () => null,
       },
       remote: {},
+      uiSession: { sessionStatus: statusService },
     }
     plugin.apply(ctx)
   },
@@ -274,6 +291,7 @@ assert.ok(code.includes("tt('operate.label')"), 'the Operations entry replaces t
 assert.ok(code.includes('sessionOrder: normalizeSessionOrder(next.sessionOrder'), 'the save payload must carry sessionOrder')
 assert.ok(code.includes('hiddenGroupIds: next.hiddenGroupIds'), 'the save payload must carry hiddenGroupIds')
 assert.ok(code.includes("operate.showHidden"), 'the Operations menu exposes the hidden-folder toggle')
+assert.ok(code.includes("operate.attention"), 'the Operations menu exposes the alert toggle')
 
 const rowText = (node) => {
   const parts = []
@@ -349,5 +367,84 @@ flatten(registered(browserProps()), hiddenTree)
 const hiddenText = hiddenTree.join('|')
 assert.ok(hiddenText.includes('隐藏目录'), 'Show hidden folders reveals the folder')
 assert.ok(hiddenText.includes('隐藏会话'), 'Show hidden folders reveals its sessions')
+
+// --- attention overlay ------------------------------------------------------
+assert.ok(registeredOverlay !== null, 'the attention overlay is registered on shell.overlay')
+const overlayProps = { t: key => key === 'attention.tool' ? 'Tool: {name}' : key }
+assert.ok(registeredOverlay(overlayProps) === null, 'no notices are shown with no attention entries')
+
+const approvalAnswers = []
+const approval = {
+  kind: 'approval',
+  key: 'approval:7',
+  toolName: 'pwsh',
+  reason: 'escalate sandbox to workspace-write: test',
+  displayReason: { zh: '允许本次操作使用 workspace-write 权限：测试', en: 'Allow this operation' },
+  callId: undefined,
+  answerable: true,
+  answer(decision) {
+    return new Promise(resolve => {
+      setImmediate(() => {
+        approvalAnswers.push(decision)
+        approval.answerable = false
+        resolve()
+      })
+    })
+  },
+}
+setStatuses({
+  's-2': {
+    running: false,
+    completionUnread: false,
+    completionFailed: false,
+    pendingInteraction: approval,
+  },
+})
+const overlayTree = []
+const overlayElements = []
+flatten(registeredOverlay(overlayProps), overlayTree, overlayElements)
+const overlayText = overlayTree.join('|')
+assert.ok(overlayText.includes('attention.approval'), 'an approval entry renders its title')
+assert.ok(overlayText.includes('pwsh'), 'an approval entry identifies the requesting tool')
+assert.ok(overlayText.includes('天气'), 'an approval entry names the Session')
+assert.ok(overlayText.includes('attention.allowOnce'), 'an approval entry offers the one-shot allow action')
+const allow = overlayElements.find(node =>
+  typeof node.props?.className === 'string' && node.props.className.includes('dsz-attn-btn is-allow'))
+assert.ok(allow?.props.onClick, 'the allow action is clickable')
+allow.props.onClick()
+assert.equal(approvalAnswers.length, 0, 'the decision waits for the Live approval response')
+await new Promise(resolve => setImmediate(resolve))
+assert.deepEqual(approvalAnswers, ['allowed-once'], 'the overlay answers the exact official approval')
+assert.ok(registeredOverlay(overlayProps) === null, 'the answered approval card is removed')
+setStatuses({})
+
+const heldTimers = new Map()
+let heldId = 900001
+const originalSetTimeout = sandbox.setTimeout
+const originalClearTimeout = sandbox.clearTimeout
+sandbox.setTimeout = (callback, ms) => {
+  if (ms === 12000) {
+    const id = heldId++
+    heldTimers.set(id, callback)
+    return id
+  }
+  return originalSetTimeout(callback, ms)
+}
+sandbox.clearTimeout = (id) => {
+  if (heldTimers.delete(id)) return
+  originalClearTimeout(id)
+}
+setStatuses({ 's-1': { running: true, completionUnread: false, completionFailed: false } })
+setStatuses({ 's-1': { running: false, completionUnread: true, completionFailed: false } })
+const doneTree = []
+flatten(registeredOverlay(overlayProps), doneTree)
+const doneText = doneTree.join('|')
+assert.ok(doneText.includes('attention.done'), 'a completion entry renders after the official unread flag arrives')
+assert.ok(doneText.includes('CSAPP作业'), 'a completion entry names the Session')
+assert.ok(doneText.includes('attention.view'), 'a completion entry offers a view action')
+const held = [...heldTimers.values()]
+assert.equal(held.length, 1, 'the in-app completion notice has one expiry timer')
+held[0]()
+assert.ok(registeredOverlay(overlayProps) === null, 'the completion notice expires from the overlay')
 
 console.log('render-smoke ok:', tree.length + ' text nodes')

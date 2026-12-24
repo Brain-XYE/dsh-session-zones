@@ -26,12 +26,12 @@ function normalizeSessionOrder(order, wsSnap) {
   return splitLooseOrder(current, workspaceSessionMap(wsSnap))
 }
 
-function makeBrowser(ctx, bridge) {
+function makeBrowser(ctx, bridge, attention) {
   return function SessionGroupsBrowserSlot(props) {
     const tt = translator(props.t)
     return h(BrowserBoundary, {
       fallback: h('div', { className: 'dsz-empty' }, tt('toast.actionFailed')),
-    }, h(SessionGroupsBrowser, { ...props, ctx, bridge }))
+    }, h(SessionGroupsBrowser, { ...props, ctx, bridge, attention }))
   }
 }
 
@@ -58,6 +58,7 @@ class BrowserBoundary extends React.Component {
 function SessionGroupsBrowser({
   ctx,
   bridge,
+  attention,
   wide,
   expandSidebar,
   useSectionScroller,
@@ -89,6 +90,7 @@ function SessionGroupsBrowser({
   const [dialog, setDialog] = useState(null)
   const [menu, setMenu] = useState(null)
   const [toast, setToast] = useState(null)
+  const attentionState = useSyncExternalStore(attention.subscribe, attention.getSnapshot)
   const [hoverCard, setHoverCard] = useState(null)
   const [dropMark, setDropMark] = useState(null)
   const [dragInfo, setDragInfo] = useState(null)
@@ -555,6 +557,40 @@ function SessionGroupsBrowser({
     collapsed.__archived__ = true
     updateView({ collapsed })
   }, [loaded, state.groups, wsSnap.items, updateView])
+
+  // A new completion may have arrived while the user was in another session or
+  // another window. Open only the branches that contain those sessions, once
+  // per completion batch. The controller keeps the batch until this mounted
+  // tree consumes it, so simultaneous completions in different branches cannot
+  // overwrite one another's reveal request.
+  useEffect(() => {
+    if (!loaded) return
+    const archived = new Set(wsSnap.archivedSessionIds ?? [])
+    const canRevealNow = (sessionId) => {
+      if (archived.has(sessionId) || workspaceOf.has(sessionId)) return true
+      const current = stateRef.current
+      const assigned = current.assignments[sessionId]
+      if (assigned !== undefined && current.groups.some(group => group.id === assigned)) return true
+      // An unassigned Session's temporary-area key needs its workspace id.
+      // Wait for the workspace list rather than consuming the request as the
+      // legacy fallback bucket when that list simply has not arrived yet.
+      return (wsSnap.items?.length ?? 0) > 0
+    }
+    const sessionIds = attention.takeRevealSessions(canRevealNow)
+    if (sessionIds.length === 0) return
+    const collapsed = { ...viewRef.current.collapsed }
+    let changed = false
+    for (const sessionId of sessionIds) {
+      if (archived.has(sessionId)) continue
+      const keys = revealKeysForSession(sessionId, stateRef.current, workspaceOf.get(sessionId))
+      for (const key of keys) {
+        if (collapsed[key] === false) continue
+        collapsed[key] = false
+        changed = true
+      }
+    }
+    if (changed) updateView({ collapsed })
+  }, [attentionState.revealSeq, loaded, workspaceOf, wsSnap.archivedSessionIds, attention, updateView])
 
   // v1 stored one Loose order for all workspaces. Split it once into
   // per-workspace orders after the workspace membership is known; this is a
@@ -1565,6 +1601,18 @@ function SessionGroupsBrowser({
                 label: tt('operate.showHidden'),
                 checked: view.showHidden === true,
                 onSelect: () => updateView({ showHidden: !view.showHidden }),
+              },
+              {
+                label: tt('operate.attention'),
+                checked: attentionState.enabled === true,
+                onSelect: () => {
+                  const next = !attention.getSnapshot().enabled
+                  attention.setEnabled(next)
+                  if (!next) return
+                  Promise.resolve(attention.requestNotifications()).then((status) => {
+                    if (status !== 'granted') showToast(ttRef.current('toast.notifyDenied'))
+                  }).catch(() => {})
+                },
               },
               { separator: true },
               { label: tt('operate.help'), onSelect: () => setDialog({ type: 'help' }) },

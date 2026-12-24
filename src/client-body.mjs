@@ -8,7 +8,7 @@ const VIEW_KEY = 'dsh.session-zones.view.v1'
 const LEGACY_CACHE_KEY = 'dsh.session-groups.cache.v1'
 const LEGACY_VIEW_KEY = 'dsh.session-groups.view.v1'
 
-const inject = ['slots', 'sessions', 'workspaces', 'locale', 'remote', 'uiWorkspace', 'contextMenus']
+const inject = ['slots', 'sessions', 'workspaces', 'locale', 'remote', 'uiWorkspace', 'contextMenus', 'uiSession', 'uiSession.sessionStatus']
 
 const zh = {
   'footer.label': '分区',
@@ -87,7 +87,29 @@ const zh = {
   'operate.export': '导出分区结构（备份）',
   'operate.import': '导入分区结构（恢复）…',
   'operate.showHidden': '显示隐藏文件夹',
+  'operate.attention': '打开/关闭消息（授权）提示',
   'operate.help': '使用指南',
+  'attention.stack': '会话提醒',
+  'attention.done': '任务已完成',
+  'attention.failed': '任务结束（有错误）',
+  'attention.repeat': '该会话在未查看期间结束了 {n} 次任务',
+  'attention.approval': '需要你的授权',
+  'attention.untitled': '未命名会话',
+  'attention.tool': '工具：{name}',
+  'attention.toolUnknown': '有工具正在等待授权',
+  'attention.approvalReasonUnknown': '该请求没有附带说明，请打开会话查看详情。',
+  'attention.command': '等待授权的命令',
+  'attention.view': '查看',
+  'attention.details': '查看详情',
+  'attention.allowOnce': '仅本次允许',
+  'attention.answering': '正在提交…',
+  'attention.reject': '拒绝',
+  'attention.later': '稍后处理（不会拒绝请求）',
+  'attention.answerFailed': '授权未生效，该请求可能已失效；请在对话中确认。',
+  'attention.notifyDone': '任务已完成',
+  'attention.notifyFailed': '任务结束（有错误）',
+  'attention.notifyApproval': '需要你的授权',
+  'toast.notifyDenied': '系统通知不可用，仍会显示 DSH 内提醒并播放提示音',
   'workspace.menu': '工作区菜单',
   'workspace.newSessionIn': '新建会话：{name}',
   'workspace.addLabel': '添加工作区…',
@@ -106,7 +128,7 @@ const zh = {
   'search.noMatches': '没有匹配的会话',
   'search.loading': '搜索中…',
   'help.title': '使用指南',
-  'help.body': '把侧栏从「工作区 → 会话」改成「分区 → 会话」；未归组会话按工作区放在各自的「临时区」。\n\n• 新建分区：点顶部 +，或任意分区行的 +。\n• 归组：把会话拖到分区行，或用会话行上的文件夹按钮 / 右键「移到分区…」。\n• 移出：拖到所属工作区的「临时区」，或右键「移出分区」。\n• 置顶：分区行的图钉；置顶会话会同时置顶它所在的分区链。\n• 排序：拖动分区或会话行到目标行的上 / 下边缘（出现横线时松手）；把分区拖到另一个分区中间可变成它的子分区。\n• 隐藏文件夹：右键文件夹 →「隐藏文件夹」；在「操作」中切换「显示隐藏文件夹」，再右键隐藏的文件夹可「取消隐藏」。\n• 删除文件夹：删除文件夹结构并归档其中对话（运行中的会先询问是否停止）；归档对话可在「显示已归档」中恢复。\n• 引用：把会话拖到任意对话输入框，即可插入该会话的引用；拖到右侧栏可在侧栏打开该会话。\n• 搜索：用空格分隔多个关键词，关键词需全部命中，会匹配标题、ID、会话内容与分区名。\n• 备份：右侧「操作」里可导出 / 导入分区结构；升级会自动迁移并保留备份。\n• 原生：底部按钮切回官方侧栏，禁用插件也会恢复官方显示。',
+  'help.body': '把侧栏从「工作区 → 会话」改成「分区 → 会话」；未归组会话按工作区放在各自的「临时区」。\n\n• 新建分区：点顶部 +，或任意分区行的 +。\n• 归组：把会话拖到分区行，或用会话行上的文件夹按钮 / 右键「移到分区…」。\n• 移出：拖到所属工作区的「临时区」，或右键「移出分区」。\n• 置顶：分区行的图钉；置顶会话会同时置顶它所在的分区链。\n• 排序：拖动分区或会话行到目标行的上 / 下边缘（出现横线时松手）；把分区拖到另一个分区中间可变成它的子分区。\n• 隐藏文件夹：右键文件夹 →「隐藏文件夹」；在「操作」中切换「显示隐藏文件夹」，再右键隐藏的文件夹可「取消隐藏」。\n• 消息与授权提醒：在「操作」里打开「打开/关闭消息（授权）提示」；后台完成、待授权时会响提示音并弹提醒卡，新完成的未读会话会自动展开所在路径。\n• 删除文件夹：删除文件夹结构并归档其中对话（运行中的会先询问是否停止）；归档对话可在「显示已归档」中恢复。\n• 引用：把会话拖到任意对话输入框，即可插入该会话的引用；拖到右侧栏可在侧栏打开该会话。\n• 搜索：用空格分隔多个关键词，关键词需全部命中，会匹配标题、ID、会话内容与分区名。\n• 备份：右侧「操作」里可导出 / 导入分区结构；升级会自动迁移并保留备份。\n• 原生：底部按钮切回官方侧栏，禁用插件也会恢复官方显示。',
 }
 
 const en = {
@@ -186,7 +208,29 @@ const en = {
   'operate.export': 'Export zones (backup)',
   'operate.import': 'Import zones (restore)…',
   'operate.showHidden': 'Show hidden folders',
+  'operate.attention': 'Completion and authorization alerts',
   'operate.help': 'Usage guide',
+  'attention.stack': 'Session reminders',
+  'attention.done': 'Task complete',
+  'attention.failed': 'Task ended with an error',
+  'attention.repeat': 'This conversation completed {n} tasks while unread',
+  'attention.approval': 'Authorization needed',
+  'attention.untitled': 'Untitled conversation',
+  'attention.tool': 'Tool: {name}',
+  'attention.toolUnknown': 'A tool is waiting for authorization',
+  'attention.approvalReasonUnknown': 'This request has no description. Open the conversation for details.',
+  'attention.command': 'Command waiting for authorization',
+  'attention.view': 'View',
+  'attention.details': 'Details',
+  'attention.allowOnce': 'Allow once',
+  'attention.answering': 'Submitting…',
+  'attention.reject': 'Reject',
+  'attention.later': 'Later (does not reject the request)',
+  'attention.answerFailed': 'The authorization did not take effect; it may have expired. Check the conversation.',
+  'attention.notifyDone': 'Task complete',
+  'attention.notifyFailed': 'Task ended with an error',
+  'attention.notifyApproval': 'Authorization needed',
+  'toast.notifyDenied': 'System notifications are unavailable; in-app alerts and sound still work',
   'workspace.menu': 'Workspace menu',
   'workspace.newSessionIn': 'New session: {name}',
   'workspace.addLabel': 'Add workspace…',
@@ -205,7 +249,7 @@ const en = {
   'search.noMatches': 'No matching sessions',
   'search.loading': 'Searching…',
   'help.title': 'Usage guide',
-  'help.body': 'Turns the sidebar from "workspace → session" into "zone → session"; unassigned sessions sit in one Loose area per workspace.\n\n• New zone: the + at the top, or the + on any zone row.\n• Assign: drag a session onto a zone, or use the folder button / right-click "Move to zone…".\n• Unassign: drag it to the Loose area of its own workspace, or right-click "Remove from zone".\n• Pin: the pin on a zone row; pinning a session pins the whole zone chain that contains it.\n• Order: drag a zone or session to the top / bottom edge of a target row (release on the line); drop a zone in the middle of another zone to nest it.\n• Hide folder: right-click a folder → "Hide folder"; toggle "Show hidden folders" under Actions, then right-click a hidden folder to "Unhide folder".\n• Delete folder: deletes the folder structure and archives its conversations (running ones ask to stop first); archived conversations are available under "Show archived".\n• Reference: drag a session onto any chat input to insert a reference; drop it on the right sidebar to open it there.\n• Search: separate keywords with spaces; every keyword must match title, id, content or a zone name.\n• Backup: export / import under Actions; upgrades migrate automatically and keep backups.\n• Native: the footer button restores the official sidebar; disabling the plugin does the same.',
+  'help.body': 'Turns the sidebar from "workspace → session" into "zone → session"; unassigned sessions sit in one Loose area per workspace.\n\n• New zone: the + at the top, or the + on any zone row.\n• Assign: drag a session onto a zone, or use the folder button / right-click "Move to zone…".\n• Unassign: drag it to the Loose area of its own workspace, or right-click "Remove from zone".\n• Pin: the pin on a zone row; pinning a session pins the whole zone chain that contains it.\n• Order: drag a zone or session to the top / bottom edge of a target row (release on the line); drop a zone in the middle of another zone to nest it.\n• Hide folder: right-click a folder → "Hide folder"; toggle "Show hidden folders" under Actions, then right-click a hidden folder to "Unhide folder".\n• Completion and authorization alerts: turn on the matching toggle under Actions; background completions and pending approvals chime and show a notice, and a new unread completion opens its folder path.\n• Delete folder: deletes the folder structure and archives its conversations (running ones ask to stop first); archived conversations are available under "Show archived".\n• Reference: drag a session onto any chat input to insert a reference; drop it on the right sidebar to open it there.\n• Search: separate keywords with spaces; every keyword must match title, id, content or a zone name.\n• Backup: export / import under Actions; upgrades migrate automatically and keep backups.\n• Native: the footer button restores the official sidebar; disabling the plugin does the same.',
 }
 
 const CSS = `
@@ -320,11 +364,45 @@ const CSS = `
 .dsz-hover-status{font-size:11.5px;color:var(--dsw-alias-hovercard-label-tertiary,rgba(242,242,242,.6))}
 .dsz-rail{display:flex;align-items:center;justify-content:center;height:100%}
 .dsz-toast.is-inline{position:absolute;left:8px;right:8px;bottom:8px}
+.dsz-attn-stack{position:fixed;top:16px;right:16px;z-index:1150;display:flex;flex-direction:column;gap:8px;width:min(370px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow-y:auto;box-sizing:border-box;pointer-events:none;scrollbar-width:thin}
+.dsz-attn-card{flex:none;box-sizing:border-box;width:100%;padding:11px 12px 11px;border:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l4,rgba(127,127,127,.35)));border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-overlay,var(--dsw-specific-sidebar-fill,#242426));color:var(--dsw-alias-label-primary,#eeeeee);box-shadow:0 16px 38px rgba(0,0,0,.32);font-size:12.5px;line-height:1.5;pointer-events:auto;animation:dsz-attn-in .16s ease-out}
+.dsz-attn-card.is-approval{border-color:var(--dsw-alias-state-warning-primary,#d9a441);box-shadow:0 16px 38px rgba(0,0,0,.32),0 0 0 1px rgba(217,164,65,.18)}
+.dsz-attn-card.is-failed{border-color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-attn-head{display:flex;align-items:flex-start;gap:7px;min-width:0}
+.dsz-attn-lead{display:inline-flex;flex:none;align-items:center;justify-content:center;width:23px;height:23px;margin-top:1px;border-radius:7px;color:var(--dsw-alias-state-success-primary,#2e9e5b);background:var(--dsw-alias-bg-layer-2,var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.14)))}
+.dsz-attn-lead.is-warning{color:var(--dsw-alias-state-warning-primary,#d9a441);background:rgba(217,164,65,.13)}
+.dsz-attn-lead.is-failed{color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-attn-heading{flex:1;min-width:0}
+.dsz-attn-title{font-size:12.5px;font-weight:600;line-height:19px;color:var(--dsw-alias-label-primary,#eeeeee)}
+.dsz-attn-session{font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary,#eeeeee);overflow-wrap:anywhere}
+.dsz-attn-time{flex:none;margin-top:2px;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary,#999));white-space:nowrap}
+.dsz-attn-close{display:inline-flex;flex:none;align-items:center;justify-content:center;width:22px;height:22px;margin:-2px -3px 0 0;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary,#999));cursor:pointer}
+.dsz-attn-close:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.16));color:var(--dsw-alias-label-primary,#eee)}
+.dsz-attn-meta{margin-top:5px;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#aaa);overflow-wrap:anywhere}
+.dsz-attn-reason{margin-top:7px;padding:7px 8px;border:0.5px solid var(--dsw-alias-border-l4,rgba(127,127,127,.24));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1,rgba(127,127,127,.12)));color:var(--dsw-alias-label-primary,#eee);font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow-y:auto;scrollbar-width:thin}
+.dsz-attn-command{margin:6px 0 0;padding:7px 8px;border:0.5px solid var(--dsw-alias-border-l4,rgba(127,127,127,.24));border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1,var(--dsw-alias-bg-base,#1c1c1d));color:var(--dsw-alias-label-primary,#eee);font:11.5px/1.5 var(--dsw-font-mono,ui-monospace,SFMono-Regular,Consolas,monospace);white-space:pre-wrap;word-break:break-all;max-height:108px;overflow-y:auto;scrollbar-width:thin}
+.dsz-attn-error{margin-top:6px;font-size:11.5px;line-height:17px;color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-attn-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:9px}
+.dsz-attn-btn{box-sizing:border-box;height:28px;padding:0 10px;border:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l4,rgba(127,127,127,.4)));border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-primary,#eee);cursor:pointer;font:inherit;font-size:12px;line-height:26px;white-space:nowrap}
+.dsz-attn-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.16))}
+.dsz-attn-btn:disabled{opacity:.55;cursor:default}
+.dsz-attn-btn.is-primary,.dsz-attn-btn.is-allow{border-color:transparent;background:var(--dsw-alias-state-business-primary,#247bbf);color:#fff}
+.dsz-attn-btn.is-primary:hover,.dsz-attn-btn.is-allow:hover{filter:brightness(1.08);background:var(--dsw-alias-state-business-primary,#247bbf)}
+.dsz-attn-btn.is-danger{color:var(--dsw-alias-state-error-primary,#d9534f)}
+.dsz-attn-btn:focus-visible,.dsz-attn-close:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#247bbf);outline-offset:1px}
+@keyframes dsz-attn-in{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.dsz-attn-card{animation:none}}
+.dsz-attn-stack:empty{display:none}
 `
 
 function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'session-zones: dictionaries')
   installStyles(ctx)
+  const t = (() => {
+    try { return ctx.locale.bind(NS) } catch { return key => (zh[key] ?? key) }
+  })()
+  const attention = createAttentionController(ctx, { text: t })
+  ctx.effect(() => attention.start(), 'session-zones: attention controller')
   const mode = createModeStore()
   const bridge = {
     active: false,
@@ -334,7 +412,7 @@ function apply(ctx) {
     newGroup: null,
     newSession: null,
   }
-  const Browser = makeBrowser(ctx, bridge)
+  const Browser = makeBrowser(ctx, bridge, attention)
   let disposeBrowser = null
 
   const syncBrowser = () => {
@@ -370,9 +448,18 @@ function apply(ctx) {
     }
   }, 'session-zones: inline browser mode')
 
-  const t = (() => {
-    try { return ctx.locale.bind(NS) } catch { return key => (zh[key] ?? key) }
-  })()
+  try {
+    const AttentionOverlay = createAttentionOverlay(ctx, attention)
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'session-zones.attention',
+      order: 900,
+      locale: NS,
+    }, AttentionOverlay))
+  } catch (error) {
+    console.warn('[session-zones] cannot mount attention overlay:', error)
+  }
+
   ctx.effect(() => {
     try {
       return ctx.contextMenus.register({

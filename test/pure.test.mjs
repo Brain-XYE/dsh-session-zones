@@ -17,6 +17,7 @@ import {
   normalizeName,
   parseSearchTokens,
   pruneAssignments,
+  revealKeysForSession,
   splitLooseOrder,
   validateState,
   withoutSessionFromOrder,
@@ -352,4 +353,25 @@ test('hiddenGroupRoot finds the nearest hidden self or ancestor', () => {
   assert.equal(hiddenGroupRoot(groups, ['b'], 'c'), 'b')
   assert.equal(hiddenGroupRoot(groups, ['a', 'b'], 'c'), 'b')
   assert.equal(hiddenGroupRoot(groups, ['a'], 'd'), null)
+})
+
+test('revealKeysForSession opens the assigned branch or the workspace temporary area', () => {
+  const groups = [
+    { id: 'a', name: 'A', parentId: null, order: 0 },
+    { id: 'b', name: 'B', parentId: 'a', order: 0 },
+    { id: 'c', name: 'C', parentId: 'b', order: 0 },
+    { id: 'd', name: 'D', parentId: null, order: 1 },
+  ]
+  const state = { groups, assignments: { assigned: 'c', orphan: 'gone' }, hiddenGroupIds: [] }
+  assert.deepEqual(new Set(revealKeysForSession('assigned', state, 'w1')), new Set(['a', 'b', 'c']))
+  assert.deepEqual(revealKeysForSession('loose', state, 'w1'), [looseContainerId('w1')])
+  assert.deepEqual(revealKeysForSession('loose', state, undefined), [LOOSE_ID])
+  assert.deepEqual(revealKeysForSession('orphan', state, 'w1'), [looseContainerId('w1')])
+
+  const hiddenChild = { ...state, hiddenGroupIds: ['b'] }
+  assert.deepEqual(revealKeysForSession('assigned', hiddenChild, 'w1'), [])
+  const hiddenSelf = { ...state, hiddenGroupIds: ['c'] }
+  assert.deepEqual(revealKeysForSession('assigned', hiddenSelf, 'w1'), [])
+  const hiddenOther = { ...state, hiddenGroupIds: ['d'] }
+  assert.deepEqual(new Set(revealKeysForSession('assigned', hiddenOther, 'w1')), new Set(['a', 'b', 'c']))
 })

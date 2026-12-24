@@ -429,3 +429,33 @@ export function hiddenGroupRoot(groups, hiddenGroupIds, groupId) {
   }
   return null
 }
+
+/**
+ * Collapse keys that must be opened to show a session in the grouped sidebar.
+ * The assigned group and all of its ancestors are included; an unassigned
+ * session maps to its own workspace's temporary area. A hidden branch returns
+ * an empty list, because an alert must not reveal a folder the user hid.
+ * The caller filters archived sessions and writes the returned keys as
+ * `false` in the view's `collapsed` map.
+ */
+export function revealKeysForSession(sessionId, state, workspaceId) {
+  const groups = state?.groups ?? []
+  const assignments = state?.assignments ?? {}
+  const assigned = assignments[sessionId]
+  const byId = new Map(groups.map(group => [group.id, group]))
+  const group = typeof assigned === 'string' ? byId.get(assigned) : undefined
+  if (group !== undefined) {
+    if (hiddenGroupRoot(groups, state?.hiddenGroupIds ?? [], group.id) !== null) return []
+    const keys = []
+    const seen = new Set()
+    let cursor = group
+    while (cursor !== undefined && !seen.has(cursor.id)) {
+      seen.add(cursor.id)
+      keys.push(cursor.id)
+      cursor = cursor.parentId === null || cursor.parentId === undefined ? undefined : byId.get(cursor.parentId)
+    }
+    return keys
+  }
+  if (workspaceId === undefined || workspaceId === null || workspaceId === '') return [LOOSE_ID]
+  return [looseContainerId(workspaceId)]
+}

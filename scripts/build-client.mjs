@@ -8,6 +8,8 @@ const root = path.resolve(here, '..')
 const pure = fs.readFileSync(path.join(root, 'src', 'pure.mjs'), 'utf8')
   .replace(/^export\s+/gm, '')
 const seats = fs.readFileSync(path.join(root, 'src', 'seats.mjs'), 'utf8')
+const attention = fs.readFileSync(path.join(root, 'src', 'attention.mjs'), 'utf8')
+  .replace(/^export\s+/gm, '')
 const body = fs.readFileSync(path.join(root, 'src', 'client-body.mjs'), 'utf8')
 const browser = fs.readFileSync(path.join(root, 'src', 'browser.mjs'), 'utf8')
 
@@ -22,6 +24,8 @@ window.__ModuleLoader__.load({
 ${pure}
 
 ${seats}
+
+${attention}
 
 ${body}
 

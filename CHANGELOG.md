@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — local experiment, not published
+
+### Added
+
+- **Completion and authorization alerts.** A new *Actions* toggle, off by
+  default, turns official unread completions and pending approval requests into
+  synthesized chimes, background system notifications and root-level DSH
+  notices. An approval card offers *Allow once* and *Reject* through the exact
+  official `PendingApproval` object; its *Later* control never rejects. Completed
+  conversations that are still unread auto-expand their ancestor folder path
+  once without selecting a session, switching out of the native sidebar or
+  revealing hidden folders.
+- **Deterministic concurrent handling.** Simultaneous sessions keep separate
+  notice entries, request objects and system-notification tags; completed turns
+  for the same session increment one card. Stale, withdrawn, already answered
+  or replaced approvals can no longer act, failed decisions never retry
+  automatically, and a burst of events coalesces one Web Audio cue. The switch
+  and pending reveal batch are Client-side only and never alter Host state,
+  unread records or permission policy.
+
+### Notes
+
+- This entry is a local-only experiment; it was not pushed, tagged or released.
+  It depends on DSH `0.3.0-rc.5` contracts and has not yet received a
+  browser-release verification pass.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added
