@@ -177,7 +177,7 @@ $DSH_HOME/storages/dsh-session-zones/state.json     # 默认 ~/.dsh/…
 | 面 | 状态 |
 | --- | --- |
 | DSH Desktop `0.3.0-rc.2` | 已测（当前基线） |
-| DSH Desktop `0.3.0-rc.5` | 本机未发布实验的消息（授权）提醒层已加载；`sessionStatus`、`PendingApproval.answer()` 与 `shell.overlay` 契约已核对 |
+| DSH Desktop `0.3.0-rc.5` | 已实测；`sessionStatus`、`PendingApproval.answer()` 与 `shell.overlay` 契约已核对 |
 | DSH Desktop `0.2.2-rc.5` | 已测（上一基线） |
 | DSH Desktop `0.2.2-rc.5` – `0.3.x` | 范围内；中间版本未逐个实测 |
 | DSH `0.4.x` | 超出范围 —— 需重新核对槽位契约 |
@@ -218,7 +218,7 @@ npm run verify    # build + 语法检查 + 单元测试 + smoke 测试
 | `npm test` | 纯模型 28 例 + Host 路由 8 例 + 提醒控制器 30 例 + 原生桥 8 例 |
 | `npm run smoke` | Module Loader 注册检查 + 用 hook 垫片真渲染，检查会话拖拽、按工作区的临时区、文件夹右键菜单、隐藏文件夹默认状态、授权卡/一次允许、完成卡/过期 |
 
-本次本机实验另用真实的 PowerShell/WPF 弹窗验证了右下角黑底显示、Node 父进程退出后仍然可见、10 秒自动关闭，以及 UI Automation 点击「仅本次允许」后回传 `allowed-once`。
+消息（授权）提醒另用真实的 PowerShell/WPF 弹窗验证了右下角黑底显示、Node 父进程退出后仍然可见、10 秒自动关闭，以及 UI Automation 点击「仅本次允许」后回传 `allowed-once`。
 
 客户端是手写的 classic script，通过 `window.__ModuleLoader__` 注册，只 `require('react')`。
 CI 会重新构建，并检查提交的 `lib/client.js` 与 `src/` 是否一致。

@@ -241,7 +241,7 @@ No conversation text, no file paths, no credentials.
 | Surface | Status |
 | --- | --- |
 | DSH Desktop `0.3.0-rc.2` | Tested (current baseline) |
-| DSH Desktop `0.3.0-rc.5` | Local, unreleased attention experiment loaded here; `sessionStatus`, `PendingApproval.answer()` and the `shell.overlay` contract were re-read from this installation |
+| DSH Desktop `0.3.0-rc.5` | Tested; `sessionStatus`, `PendingApproval.answer()` and the `shell.overlay` contract were re-read from this installation |
 | DSH Desktop `0.2.2-rc.5` | Tested (previous baseline) |
 | DSH Desktop `0.2.2-rc.5` – `0.3.x` | In range; interim releases are not individually tested |
 | DSH `0.4.x` | Out of range — re-check the slot contracts first |
@@ -283,7 +283,7 @@ npm run verify    # build + syntax check + unit tests + smoke tests
 | `npm test` | Pure model (28 cases), Host route (8 cases), attention controller (30 cases) and native bridge (8 cases) suites |
 | `npm run smoke` | Module-loader registration + a real render against a hook shim, including session drag, per-workspace Loose areas, the folder context menu, hidden-folder defaults, the approval card with one-shot answer, and the completion card with expiry |
 
-For this local experiment the real PowerShell/WPF popup was separately checked for its bottom-right black appearance, staying visible after the Node parent exited, its 10-second automatic close, and returning `allowed-once` after a real UI Automation click on *Allow once*.
+The real PowerShell/WPF popup was separately checked for its bottom-right black appearance, staying visible after the Node parent exited, its 10-second automatic close, and returning `allowed-once` after a real UI Automation click on *Allow once*.
 
 The client is a hand-written classic script registered through
 `window.__ModuleLoader__`; it requires only `react`. CI rebuilds the bundle and
