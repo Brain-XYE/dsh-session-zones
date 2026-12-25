@@ -26,12 +26,12 @@ function normalizeSessionOrder(order, wsSnap) {
   return splitLooseOrder(current, workspaceSessionMap(wsSnap))
 }
 
-function makeBrowser(ctx, bridge, attention) {
+function makeBrowser(ctx, bridge, attention, help) {
   return function SessionGroupsBrowserSlot(props) {
     const tt = translator(props.t)
     return h(BrowserBoundary, {
       fallback: h('div', { className: 'dsz-empty' }, tt('toast.actionFailed')),
-    }, h(SessionGroupsBrowser, { ...props, ctx, bridge, attention }))
+    }, h(SessionGroupsBrowser, { ...props, ctx, bridge, attention, help }))
   }
 }
 
@@ -59,6 +59,7 @@ function SessionGroupsBrowser({
   ctx,
   bridge,
   attention,
+  help,
   wide,
   expandSidebar,
   useSectionScroller,
@@ -1615,7 +1616,7 @@ function SessionGroupsBrowser({
                 },
               },
               { separator: true },
-              { label: tt('operate.help'), onSelect: () => setDialog({ type: 'help' }) },
+              { label: tt('operate.help'), onSelect: () => help.set(true) },
             ],
           })
         },
@@ -1823,9 +1824,6 @@ function SessionGroupsBrowser({
         },
         onCancel: () => setDialog(null),
       })
-      : null,
-    dialog !== null && dialog.type === 'help'
-      ? h(HelpDialog, { tt, onClose: () => setDialog(null) })
       : null,
     menu !== null
       ? h(RowMenu, {

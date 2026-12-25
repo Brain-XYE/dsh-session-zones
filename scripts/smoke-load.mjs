@@ -84,6 +84,7 @@ assert.ok(registrations.some(row => row[0] === 'inject' && row[1] === 'sidebar.w
 assert.ok(registrations.some(row => row[0] === 'register' && row[2] === 'session-zones-browser'))
 assert.ok(registrations.some(row => row[0] === 'inject' && row[1] === 'shell.overlay'))
 assert.ok(registrations.some(row => row[0] === 'register' && row[2] === 'session-zones.attention'))
+assert.ok(registrations.some(row => row[0] === 'register' && row[2] === 'session-zones.help'))
 assert.ok(registrations.some(row => row[0] === 'contextMenu' && row[2] === 'session-zones.move-menu'))
 assert.ok(registrations.some(row => row[0] === 'contextMenu' && row[2] === 'session-zones.workspace-menu'))
 assert.ok(registrations.some(row => row[0] === 'contextMenu' && row[1] === 'dsh-session-zone' && row[2] === 'session-zones.zone-menu'))

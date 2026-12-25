@@ -60,7 +60,7 @@ session log.
 | **Hover card** | After 800 ms: title, working directory, relative time, `sidebar.session.row.hover` occupants (cost breakdowns) and a status line. |
 | **Keyword search** | Space-separated keywords (all must match) cover title, Session ID, conversation content and zone names. Title/ID matches are instant; content matches arrive after ~250 ms and show a snippet. |
 | **Archive filter and backups** | Work with archived sessions without leaving the tree; the *Actions* menu exports/imports the zone structure with a preview and an automatic `state.prev.json` rollback copy. |
-| **Built-in help** | The *Actions* menu also contains a short usage guide, so the plugin does not need a separate manual. |
+| **Built-in help** | The *Actions* menu opens the usage guide in a centered app-wide dialog with normal reading text instead of squeezing it into the sidebar. |
 | **One click back** | The footer button disposes the registration and the official browser returns, unchanged. Disabling the plugin does the same. |
 | **Safe state** | Atomic writes, a `revision` optimistic lock (stale writers get `409` and refresh), corrupt-file quarantine, and a read-only cache when the host route is unavailable. |
 | **Safe upgrades** | Host state is versioned and migrated automatically (v1 → v2). Timestamped backups and `state.prev.json` are kept without user action, a valid backup is restored after corruption, stale clients are rejected, and the panel stays read-only until the matching Host has loaded. |
@@ -190,7 +190,7 @@ it and writes the new location. See [CHANGELOG.md](CHANGELOG.md).
   session menu still does the archiving.
 - **Back up / help** — the *Actions* menu (rightmost header icon) exports and
   imports the same JSON the Host stores, with a preview before importing, and
-  opens the built-in usage guide.
+  opens the built-in usage guide in a centered, app-wide dialog.
 
 Startup layout is deterministic: every workspace's temporary area is open, every
 zone and the archived section are collapsed. Expansions last for the current

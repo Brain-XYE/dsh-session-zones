@@ -155,6 +155,7 @@ const sessionsSnapshot = {
 const leadingSeat = (props) => React.createElement('span', { className: 'fake-leading' }, 'LEADING')
 const openedMenus = []
 let registeredOverlay = null
+let registeredHelpOverlay = null
 let statuses = new Map()
 const statusListeners = new Set()
 const statusService = {
@@ -232,6 +233,7 @@ sandbox.window.__ModuleLoader__ = {
         register: (options, component) => {
           if (options.name === 'sidebar.workspaces') registered = component
           if (options.name === 'shell.overlay' && options.id === 'session-zones.attention') registeredOverlay = component
+          if (options.name === 'shell.overlay' && options.id === 'session-zones.help') registeredHelpOverlay = component
           return () => {}
         },
         // Only the leading seat is occupied; the other seats stay empty.
@@ -372,6 +374,13 @@ flatten(registered(browserProps()), hiddenTree)
 const hiddenText = hiddenTree.join('|')
 assert.ok(hiddenText.includes('隐藏目录'), 'Show hidden folders reveals the folder')
 assert.ok(hiddenText.includes('隐藏会话'), 'Show hidden folders reveals its sessions')
+
+// --- usage-guide overlay ---------------------------------------------------
+assert.ok(registeredHelpOverlay !== null, 'the usage-guide overlay is registered on shell.overlay')
+assert.equal(registeredHelpOverlay({ t: key => key }), null, 'the usage guide starts closed')
+assert.ok(code.includes('.dsz-help-mask{position:fixed;inset:0;'), 'the guide uses a viewport-level fixed mask')
+assert.ok(code.includes('.dsz-help-dialog{') && code.includes('width:min(760px,100%)'), 'the guide opens as a wide centered dialog')
+assert.ok(code.includes('.dsz-help-body{') && code.includes('font-size:14px'), 'the guide body uses a normal reading size')
 
 // --- attention overlay ------------------------------------------------------
 assert.ok(registeredOverlay !== null, 'the attention overlay is registered on shell.overlay')

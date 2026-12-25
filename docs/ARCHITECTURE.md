@@ -146,6 +146,9 @@ automatically. The client does the same for `localStorage`
 5. Creates the attention controller and keeps its `shell.overlay` occupant
    mounted in both grouped and native sidebar modes. It is switched from
    *Actions* and defaults to off; its only persisted value is localStorage.
+   A second `shell.overlay` occupant (`session-zones.help`) displays the usage
+   guide from a small `group` store; it uses a viewport-fixed backdrop and
+   normal-sized dialog text and closes on button, backdrop or Escape.
 
 The browser component subscribes to `ctx.workspaces.list` and
 `ctx.sessions.list` through `useSyncExternalStore`, builds a flat catalog of
@@ -425,7 +428,7 @@ from `src/`.
 | --- | --- |
 | `npm run check` | Host entries, native bridge and the generated Client bundle parse |
 | `npm test` | `pure.test.mjs` (28 cases: validation, cycles, ordering, pruning, search tokens, order helpers, state v1→v2 migration, hidden-folder helpers, loose-order split, reveal paths), `host.test.mjs` (8 cases), `attention.test.mjs` (30 cases: completion edges, delayed unread across unrelated publications, simultaneous completions and approvals, request identity, stale cards, higher-priority suppression, error retry, dismissal, ten-second expiry for both kinds, continuing counts, native probe/action/timeout routing, switch and permission fallback) and `attention-native.test.mjs` (8 cases: launcher args, payload bounds, no fixed window heights, result queue and polling, lost/timeout results, PID dismissal, duplicate-id replacement, unsupported platform) |
-| `npm run smoke` | Module-loader registration set and attention overlay registration, plus a real render of the sidebar and overlay against a hook shim and fake Host snapshots; checks session drag, per-workspace Loose areas, folder context menu target, hidden-folder defaults, approval card and one-shot answer, completion card and expiry |
+| `npm run smoke` | Module-loader registration set, root attention/usage-guide overlay registration, and a real render of the sidebar and attention overlay against a hook shim and fake Host snapshots; checks session drag, per-workspace Loose areas, folder context menu target, hidden-folder defaults, approval card and one-shot answer, completion card and expiry |
 
 `render-smoke.mjs` also renders a second time with the current `localStorage`
 keys, so both the migrated and the fresh-install paths are exercised. It cannot

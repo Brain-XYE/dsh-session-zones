@@ -37,6 +37,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   positions itself from its actual height above other alert windows (serialized
   by a named Mutex), so notices of different heights stack without overlap.
 
+### Changed
+
+- **Usage guide moved out of the sidebar.** The *Actions* → *Usage guide*
+  dialog now mounts through a root `shell.overlay` instead of rendering inside
+  the narrow sidebar. It is a centered dialog up to 760px wide with normal
+  reading text (14px body, 20px title), a viewport-limited height with internal
+  scrolling, and a dimmed backdrop. It closes from the button, a backdrop
+  click or Escape, and keeps keyboard focus inside until dismissed.
+
 ### Notes
 
 - This entry is a local-only experiment; it was not pushed, tagged or released.
