@@ -28,6 +28,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   failed decisions never retry automatically, and a burst of events coalesces
   one Web Audio cue. The switch and pending reveal batch never alter Host state,
   unread records or permission policy.
+- **Native notice polish.** The WPF windows now use `SizeToContent=Height`, so
+  short requests no longer leave a large empty black footer. Overflow boxes use
+  a custom 8-DIP dark rounded scrollbar instead of the white Windows default.
+  A thin accent countdown line at the bottom shrinks over the full remaining
+  lifetime; the timer and progress share one Stopwatch-backed clock. The default
+  lifetime stays 10,000 ms for completion and approval notices. Each window
+  positions itself from its actual height above other alert windows (serialized
+  by a named Mutex), so notices of different heights stack without overlap.
 
 ### Notes
 

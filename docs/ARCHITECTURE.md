@@ -208,21 +208,45 @@ same-origin route, as described below.
   PowerShell/WPF script and writes that process's PID to a local file. The
   window script is ASCII-only (`assets/attention-window.ps1`) and receives all
   localized text through the JSON payload. It draws a black rounded window
-  440 DIPs wide (366 tall for approval, 132 for completion) at the bottom-right
-  of the primary WorkArea, with `Topmost=true`, `ShowActivated=false` and
-  `ShowInTaskbar=false`. Host assigns a `bottomOffset` above existing active
-  windows so simultaneous notices stack upward rather than overlap.
-- **Native lifecycle:** each WPF window owns its 10-second `DispatcherTimer`.
-  Clicking *Allow once*, *Reject*, *Details*, *View* or the close control writes
-  one JSON result file and closes. Every Host route call first collects those
-  files; a window whose PID disappeared without a result becomes a `lost`
-  action. `dismiss` and the *Actions* switch off terminate the recorded PID;
-  `dispose` deliberately does not kill windows, because the window process
-  must outlive DSH if it closes normally. The launcher must not use
-  `DETACHED_PROCESS`: in this Windows/PowerShell combination that makes
-  `ShowDialog()` return immediately and loses the window. `Start-Process` gives
-  the visible process its own lifetime, verified to remain visible after both
-  the Node parent and DSH exit.
+  440 DIPs wide with `SizeToContent=Height`, so both completion and approval
+  windows shrink to their actual content instead of keeping a fixed empty
+  bottom. `MaxHeight` is bounded to the work area.
+- **Placement and stacking:** the WPF window positions itself after the Loaded
+  layout pass, when `ActualHeight` is final. A per-machine named Mutex
+  serializes placement. The window enumerates other visible windows titled
+  `DSH Session Zones Alert`, converts their physical pixel top values to DIPs
+  through its own `CompositionTarget.TransformFromDevice`, and places its new
+  bottom 12 DIPs above the highest one; with none it uses 18 DIPs above the
+  primary `WorkArea` bottom. Left is 18 DIPs from that work area's right edge.
+  Host payloads carry no fixed height or stacking offset, so using the real
+  Window rectangle keeps windows with different actual heights from
+  overlapping. `Topmost=true`, `ShowActivated=false` and `ShowInTaskbar=false`
+  remain set; the window starts transparent and off-screen until this
+  placement is applied.
+- **Scrolling:** the window Resources override the `ScrollBar` template with an
+  8 DIP transparent track, rounded dark-gray thumb and no arrow buttons. The
+  reason and command ScrollViewers use `Auto`, so there is no white Windows
+  scrollbar and no bar at all when content fits its capped area. Text still
+  wraps; a capped area is the only case where the dark thumb appears.
+- **Countdown:** one 33 ms `DispatcherTimer`, driven by a `Stopwatch` from
+  Loaded, both updates the countdown and fires the timeout. A 3 DIP rounded
+  track follows the bottom of the card; its accent-colored fill is a
+  `ScaleTransform` shrinking linearly from 1 to 0 over `timeoutMs` (default
+  10,000 ms). When remaining time reaches zero it calls `Write-Result
+  'timeout'`; the bar and the automatic close cannot drift apart because they
+  share that clock. Clicking any action or the close control stops the same
+  timer immediately.
+- **Native lifecycle:** each WPF window owns that timer and its 10-second
+  lifetime. Clicking *Allow once*, *Reject*, *Details*, *View* or the close
+  control writes one JSON result file and closes. Every Host route call first
+  collects those files; a window whose PID disappeared without a result
+  becomes a `lost` action. `dismiss` and the *Actions* switch off terminate the
+  recorded PID; `dispose` deliberately does not kill windows, because the
+  window process must outlive DSH if it closes normally. The launcher must not
+  use `DETACHED_PROCESS`: in this Windows/PowerShell combination that makes
+  `ShowDialog()` return immediately and loses the window. `Start-Process`
+  gives the visible process its own lifetime, verified to remain visible after
+  both the Node parent and DSH exit.
 - **Action routing:** the Client maps `allowed-once`/`rejected` to
   `answerApproval` on the same old entry. `details` and `view` dismiss the
   reminder and call `uiWorkspace.openSession(id)`. `dismiss`, `timeout` and
@@ -400,17 +424,19 @@ from `src/`.
 | Command | Covers |
 | --- | --- |
 | `npm run check` | Host entries, native bridge and the generated Client bundle parse |
-| `npm test` | `pure.test.mjs` (28 cases: validation, cycles, ordering, pruning, search tokens, order helpers, state v1→v2 migration, hidden-folder helpers, loose-order split, reveal paths), `host.test.mjs` (8 cases), `attention.test.mjs` (30 cases: completion edges, delayed unread across unrelated publications, simultaneous completions and approvals, request identity, stale cards, higher-priority suppression, error retry, dismissal, ten-second expiry for both kinds, continuing counts, native probe/action/timeout routing, switch and permission fallback) and `attention-native.test.mjs` (8 cases: launcher args, payload bounds, stacking offsets, result queue and polling, lost/timeout results, PID dismissal, duplicate-id replacement, unsupported platform) |
+| `npm test` | `pure.test.mjs` (28 cases: validation, cycles, ordering, pruning, search tokens, order helpers, state v1→v2 migration, hidden-folder helpers, loose-order split, reveal paths), `host.test.mjs` (8 cases), `attention.test.mjs` (30 cases: completion edges, delayed unread across unrelated publications, simultaneous completions and approvals, request identity, stale cards, higher-priority suppression, error retry, dismissal, ten-second expiry for both kinds, continuing counts, native probe/action/timeout routing, switch and permission fallback) and `attention-native.test.mjs` (8 cases: launcher args, payload bounds, no fixed window heights, result queue and polling, lost/timeout results, PID dismissal, duplicate-id replacement, unsupported platform) |
 | `npm run smoke` | Module-loader registration set and attention overlay registration, plus a real render of the sidebar and overlay against a hook shim and fake Host snapshots; checks session drag, per-workspace Loose areas, folder context menu target, hidden-folder defaults, approval card and one-shot answer, completion card and expiry |
 
 `render-smoke.mjs` also renders a second time with the current `localStorage`
 keys, so both the migrated and the fresh-install paths are exercised. It cannot
 see actual desktop composition, OS focus behavior or audio playback. Those were
-checked separately on Windows with a real PowerShell/WPF window: visual placement
-in the lower-right black card, visibility after the Node parent exited, a real
-*Allow once* invocation returning `allowed-once`, and the window closing at its
-timeout. The installed DSH Host still has to be restarted once to load the new
-bridge route.
+checked separately on Windows with real PowerShell/WPF windows: visual placement
+in the lower-right black card, content-fit height, two windows of different
+heights stacking without overlap, dark thin scrollbar only in an overflowed
+command, the depleting countdown bar, visibility after the Node parent exited,
+a real *Allow once* invocation returning `allowed-once`, and the window closing
+at its timeout. The installed DSH Host still has to be restarted once to load
+any changed Host files.
 
 ## Upgrading DSH
 

@@ -13,6 +13,33 @@ try {
     Add-Type -AssemblyName PresentationFramework
     Add-Type -AssemblyName PresentationCore
     Add-Type -AssemblyName WindowsBase
+    Add-Type @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class AttentionWindowStack {
+    public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    public static int[] OtherAlertTops(string title, long ownHandle) {
+        var result = new List<int>();
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+            if (hWnd.ToInt64() == ownHandle || !IsWindowVisible(hWnd)) return true;
+            var text = new StringBuilder(128);
+            GetWindowText(hWnd, text, 128);
+            if (text.ToString() != title) return true;
+            RECT rect;
+            if (GetWindowRect(hWnd, out rect)) result.Add(rect.Top);
+            return true;
+        }, IntPtr.Zero);
+        return result.ToArray();
+    }
+}
+'@
 
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     $script:Notice = [System.IO.File]::ReadAllText($PayloadPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
@@ -63,6 +90,61 @@ try {
 </ControlTemplate>
 '@
 
+    $script:ScrollBarStyleXaml = @'
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       TargetType="{x:Type ScrollBar}">
+  <Setter Property="Width" Value="8" />
+  <Setter Property="MinWidth" Value="8" />
+  <Setter Property="Background" Value="Transparent" />
+  <Setter Property="Template">
+    <Setter.Value>
+      <ControlTemplate TargetType="{x:Type ScrollBar}">
+        <Grid Width="8" Background="Transparent">
+          <Track x:Name="PART_Track" IsDirectionReversed="True" Focusable="False">
+            <Track.DecreaseRepeatButton>
+              <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False">
+                <RepeatButton.Template>
+                  <ControlTemplate TargetType="{x:Type RepeatButton}">
+                    <Border Background="Transparent" />
+                  </ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.DecreaseRepeatButton>
+            <Track.Thumb>
+              <Thumb MinHeight="22" Focusable="False">
+                <Thumb.Template>
+                  <ControlTemplate TargetType="{x:Type Thumb}">
+                    <Border x:Name="thumb" Margin="2,0" Background="#454552" CornerRadius="2" />
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="thumb" Property="Background" Value="#6E6E80" />
+                      </Trigger>
+                      <Trigger Property="IsDragging" Value="True">
+                        <Setter TargetName="thumb" Property="Background" Value="#9898AA" />
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track.Thumb>
+            <Track.IncreaseRepeatButton>
+              <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False">
+                <RepeatButton.Template>
+                  <ControlTemplate TargetType="{x:Type RepeatButton}">
+                    <Border Background="Transparent" />
+                  </ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.IncreaseRepeatButton>
+          </Track>
+        </Grid>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>
+'@
+
     function New-Button([string]$text, [string]$background, [string]$foreground, [string]$stroke, [double]$size = 12.5) {
         $button = [System.Windows.Controls.Button]::new()
         $button.Content = $text
@@ -107,7 +189,8 @@ try {
     $script:Window = $window
     $window.Title = 'DSH Session Zones Alert'
     $window.Width = [double]$notice.width
-    $window.Height = [double]$notice.height
+    $window.SizeToContent = [System.Windows.SizeToContent]::Height
+    $window.MaxHeight = [Math]::Max(220, [System.Windows.SystemParameters]::WorkArea.Height - 24)
     $window.WindowStyle = [System.Windows.WindowStyle]::None
     $window.AllowsTransparency = $true
     $window.Background = [System.Windows.Media.Brushes]::Transparent
@@ -117,6 +200,12 @@ try {
     $window.ResizeMode = [System.Windows.ResizeMode]::NoResize
     $window.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
     $window.FontFamily = [System.Windows.Media.FontFamily]::new('Microsoft YaHei UI, Segoe UI')
+    $window.Opacity = 0.0
+    $window.Left = -32000
+    $window.Top = -32000
+    $window.Resources.Add(
+        [System.Windows.Controls.Primitives.ScrollBar],
+        [System.Windows.Markup.XamlReader]::Parse($script:ScrollBarStyleXaml))
 
     $root = [System.Windows.Controls.Border]::new()
     $root.Background = Get-Brush '#0A0A0C'
@@ -255,17 +344,80 @@ try {
         [void]$stack.Children.Add($actions)
     }
 
-    $area = [System.Windows.SystemParameters]::WorkArea
-    $window.Left = [Math]::Max($area.Left + 8, $area.Right - $window.Width - 18)
-    $window.Top = [Math]::Max($area.Top + 8, $area.Bottom - $window.Height - [double]$notice.bottomOffset)
+    $progressTrack = [System.Windows.Controls.Border]::new()
+    $progressTrack.Height = 3
+    $progressTrack.Margin = [System.Windows.Thickness]::new(0, 10, 0, 0)
+    $progressTrack.Background = Get-Brush '#25252B'
+    $progressTrack.CornerRadius = [System.Windows.CornerRadius]::new(1.5)
+    $progressTrack.ClipToBounds = $true
+    $progressFill = [System.Windows.Shapes.Rectangle]::new()
+    $progressFill.Fill = Get-Brush $accent
+    $progressFill.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Stretch
+    $progressFill.VerticalAlignment = [System.Windows.VerticalAlignment]::Stretch
+    $script:ProgressScale = [System.Windows.Media.ScaleTransform]::new(1.0, 1.0)
+    $progressFill.RenderTransform = $script:ProgressScale
+    $progressFill.RenderTransformOrigin = [System.Windows.Point]::new(0.0, 0.5)
+    $progressTrack.Child = $progressFill
+    [void]$stack.Children.Add($progressTrack)
 
-    $timer = [System.Windows.Threading.DispatcherTimer]::new()
-    $script:Timer = $timer
     $timeout = [double]$notice.timeoutMs
     if ($timeout -lt 1000 -or $timeout -gt 60000) { $timeout = 10000 }
-    $timer.Interval = [TimeSpan]::FromMilliseconds($timeout)
-    $timer.Add_Tick({ Write-Result 'timeout' })
-    $window.Add_Loaded({ try { $script:Timer.Start() } catch { } })
+    $script:TimeoutMs = $timeout
+    $script:Clock = $null
+    $timer = [System.Windows.Threading.DispatcherTimer]::new()
+    $script:Timer = $timer
+    $timer.Interval = [TimeSpan]::FromMilliseconds(33)
+    $timer.Add_Tick({
+        if ($script:Finished -or $null -eq $script:Clock) { return }
+        $remaining = $script:TimeoutMs - $script:Clock.Elapsed.TotalMilliseconds
+        if ($remaining -le 0) {
+            try { $script:ProgressScale.ScaleX = 0.0 } catch { }
+            Write-Result 'timeout'
+            return
+        }
+        try {
+            $script:ProgressScale.ScaleX = [Math]::Max(0.0, [Math]::Min(1.0, $remaining / $script:TimeoutMs))
+        } catch { }
+    })
+
+    $window.Add_Loaded({
+        try {
+            $script:Window.UpdateLayout()
+            $area = [System.Windows.SystemParameters]::WorkArea
+            $scale = 1.0
+            try {
+                $source = [System.Windows.PresentationSource]::FromVisual($script:Window)
+                if ($source -and $source.CompositionTarget) {
+                    $scale = $source.CompositionTarget.TransformFromDevice.M22
+                }
+            } catch { $scale = 1.0 }
+            $own = [System.Windows.Interop.WindowInteropHelper]::new($script:Window).Handle.ToInt64()
+            $mutex = [System.Threading.Mutex]::new($false, 'Local\DSH_Session_Zones_Alert_Layout')
+            $locked = $false
+            try {
+                try { $locked = $mutex.WaitOne(1500) } catch { $locked = $true }
+                $tops = @([AttentionWindowStack]::OtherAlertTops('DSH Session Zones Alert', $own) |
+                    ForEach-Object { $_ * $scale } |
+                    Where-Object { $_ -ge ($area.Top - 1.0) -and $_ -lt $area.Bottom })
+                $top = $area.Bottom - $script:Window.ActualHeight - 18
+                if ($tops.Count -gt 0) {
+                    $highest = ($tops | Measure-Object -Minimum).Minimum
+                    $top = [Math]::Min($top, $highest - 12 - $script:Window.ActualHeight)
+                }
+                $top = [Math]::Max($area.Top + 8, $top)
+                $script:Window.Left = [Math]::Max($area.Left + 8, $area.Right - $script:Window.ActualWidth - 18)
+                $script:Window.Top = $top
+                $script:Window.Opacity = 1.0
+            } finally {
+                if ($locked) { try { $mutex.ReleaseMutex() } catch { } }
+                try { $mutex.Dispose() } catch { }
+            }
+        } catch {
+            $script:Window.Opacity = 1.0
+        }
+        $script:Clock = [System.Diagnostics.Stopwatch]::StartNew()
+        try { $script:Timer.Start() } catch { }
+    })
     $window.Add_Closed({ if (-not $script:Finished) { Write-Result 'dismiss' } })
 
     $window.ShowDialog() | Out-Null
